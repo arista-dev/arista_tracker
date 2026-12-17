@@ -1,0 +1,3 @@
+-- Renamed to save_tracking (see save_tracking.sql). This file is kept only as a pointer;
+-- it is safe to delete. To remove the old function from the database:
+--   DROP FUNCTION IF EXISTS public.create_tracking(int8, int8, int8, jsonb, varchar);

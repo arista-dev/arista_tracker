@@ -1,0 +1,52 @@
+<?php
+
+use App\Http\Controllers\ConfigurationController;
+use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\TrackingController;
+use App\Http\Controllers\UiController;
+use App\Http\Middleware\EnsureUserContext;
+use App\Support\AppContext;
+use Illuminate\Support\Facades\Route;
+
+/*
+| Dashboard, tracking and configuration read from the database.
+| Report, Scan QR, EVCCID and Viewer are still UI prototypes (UiController + DemoData).
+*/
+
+Route::get('/', fn (AppContext $context) => redirect()->route($context->homeRoute()))
+    ->middleware(EnsureUserContext::class);
+Route::get('/login', [UiController::class, 'login'])->name('login');
+
+// Public viewer (prototype)
+Route::get('/viewer', [UiController::class, 'viewer'])->name('viewer.index');
+Route::get('/viewer/detail', [UiController::class, 'viewerShow'])->name('viewer.show');
+
+Route::middleware(EnsureUserContext::class)->group(function () {
+    Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
+    Route::get('/dashboard/list', [DashboardController::class, 'list'])->name('dashboard.list');
+    Route::post('/switch-company', [DashboardController::class, 'switchCompany'])->name('switch_company');
+
+    Route::get('/tracking', [TrackingController::class, 'index'])->name('tracking.index');
+    Route::post('/tracking', [TrackingController::class, 'store'])->name('tracking.store');
+    Route::get('/tracking/{uuid}', [TrackingController::class, 'show'])->whereUuid('uuid')->name('tracking.show');
+    Route::put('/tracking/{uuid}', [TrackingController::class, 'update'])->whereUuid('uuid')->name('tracking.update');
+    Route::post('/tracking/{uuid}/status', [TrackingController::class, 'updateStatus'])->whereUuid('uuid')->name('tracking.status');
+    Route::delete('/tracking/{uuid}', [TrackingController::class, 'destroy'])->whereUuid('uuid')->name('tracking.destroy');
+    Route::get('/tracking/{uuid}/attachments/{attachment}', [TrackingController::class, 'attachment'])
+        ->whereUuid('uuid')->whereNumber('attachment')->name('tracking.attachment');
+
+    Route::get('/configuration/user', [ConfigurationController::class, 'users'])->name('configuration.user');
+    Route::get('/configuration/role', [ConfigurationController::class, 'roles'])->name('configuration.role');
+    Route::get('/configuration/trackset', [ConfigurationController::class, 'trackSets'])->name('configuration.trackset');
+    Route::get('/configuration/trackset/{id}', [ConfigurationController::class, 'trackSetShow'])->whereNumber('id')->name('configuration.trackset.show');
+
+    // Still prototypes
+    Route::get('/report', [UiController::class, 'report'])->name('report.index');
+    Route::get('/scan-qr', [UiController::class, 'scanQr'])->name('scanqr.index');
+    Route::get('/evccid', [UiController::class, 'evccidIndex'])->name('evccid.index');
+    Route::get('/evccid/detail/{evccid}', [UiController::class, 'evccidShow'])->name('evccid.show');
+    Route::get('/evccid/campaign', [UiController::class, 'campaignIndex'])->name('evccid.campaign');
+    Route::get('/evccid/campaign/{id}', [UiController::class, 'campaignShow'])->whereNumber('id')->name('evccid.campaign.show');
+    Route::get('/evccid/campaign-vehicle', [UiController::class, 'campaignVehicles'])->name('evccid.campaign_vehicle');
+    Route::get('/evccid/otp-arista-power', [UiController::class, 'otp'])->name('evccid.otp');
+});
