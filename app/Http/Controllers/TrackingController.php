@@ -70,7 +70,20 @@ class TrackingController extends Controller
         abort_unless($this->context->can('tracking.create'), 403);
 
         [$trackset, $data] = $this->validatedTracking($request);
-        $tracking = Tracking::createTracking($trackset, $this->context->user()->id, $data);
+
+        // Track sets whose first step needs a document (e.g. supplier invoice) require it here
+        $first = $trackset->firstStep();
+        $request->validate([
+            'attachment' => [
+                Rule::requiredIf($trackset->needsAttachmentOnCreate()),
+                'nullable', 'file', 'mimes:jpg,jpeg,png,pdf', 'max:2048',
+            ],
+        ], [
+            'attachment.required' => 'Step "' . ($first?->action ?? '-') . '" wajib melampirkan dokumen.',
+        ]);
+
+        $tracking = Tracking::createTracking($trackset, $this->context->user()->id, $data,
+            $trackset->needsAttachmentOnCreate() ? $request->file('attachment') : null);
 
         return redirect()->route('tracking.show', $tracking->uuid)
             ->with('success', "Tracking {$tracking->trc_number} dibuat.");

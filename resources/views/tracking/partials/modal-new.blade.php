@@ -25,7 +25,7 @@
 <div class="modal modal-blur fade" id="modal-{{ $formKey }}" tabindex="-1" role="dialog" aria-hidden="true"
     data-open-on-load="{{ isset($errors) && $errors->any() && old('_form') === $formKey ? '1' : '0' }}">
     <div class="modal-dialog modal-lg modal-dialog-centered" role="document">
-        <form class="modal-content" method="post" autocomplete="off"
+        <form class="modal-content" method="post" autocomplete="off" enctype="multipart/form-data"
             action="{{ $edit ? route('tracking.update', $edit->uuid) : route('tracking.store') }}">
             @csrf
             @if ($edit)
@@ -53,7 +53,9 @@
                             @foreach ($trackSets as $i => $ts)
                                 <label class="form-selectgroup-item">
                                     <input type="radio" name="trackset_id" value="{{ $ts->id }}"
-                                        class="form-selectgroup-input"
+                                        class="form-selectgroup-input" data-trackset-radio
+                                        data-needs-attachment="{{ $ts->needsAttachmentOnCreate() ? '1' : '0' }}"
+                                        data-first-step="{{ $ts->firstStep()?->action }}"
                                         {{ (int) old('trackset_id', $i === 0 ? $ts->id : 0) === $ts->id ? 'checked' : '' }}>
                                     <span class="form-selectgroup-label">{{ $ts->name }}</span>
                                 </label>
@@ -62,6 +64,19 @@
                         <div class="form-hint">Nomor TRC dibuat otomatis saat disimpan.</div>
                     @endif
                 </div>
+
+                @unless ($edit)
+                    {{-- Shown (and required) only when the chosen track set's first step needs a document --}}
+                    <div class="mb-3" data-first-attachment hidden>
+                        <label class="form-label required">Dokumen &middot; <span data-first-step-name></span></label>
+                        <input type="file" name="attachment" accept=".jpg,.jpeg,.png,.pdf"
+                            @class(['form-control', 'is-invalid' => $errors->has('attachment') && old('_form') === $formKey])>
+                        @if ($errors->has('attachment') && old('_form') === $formKey)
+                            <div class="invalid-feedback">{{ $errors->first('attachment') }}</div>
+                        @endif
+                        <div class="form-hint">Step pertama track set ini wajib melampirkan dokumen. JPG, PNG atau PDF, maks. 2 MB.</div>
+                    </div>
+                @endunless
 
                 {{-- Internal company + branch doing the work (part of the TRC number) --}}
                 <div class="row" data-branch-picker>

@@ -20,7 +20,13 @@ class EnsureUserContext
     public function handle(Request $request, Closure $next): Response
     {
         if (! $this->context->check()) {
-            return redirect()->route('login');
+            // Background requests (bell polling) get a 401, not a redirect, and are not remembered
+            if ($request->expectsJson()) {
+                return response()->json(['message' => 'Unauthenticated.'], 401);
+            }
+
+            // guest(): remembers the page, so login returns there
+            return redirect()->guest(route('login'));
         }
 
         view()->share($this->context->layoutData());

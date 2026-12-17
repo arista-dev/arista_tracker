@@ -41,8 +41,21 @@ class Trackset extends Model
         return static::where('company_id', $companyId)
             ->when($activeOnly, fn ($q) => $q->where('is_active', true))
             ->when($withCounts, fn ($q) => $q->with('company')->withCount(['details', 'trackings']))
+            ->with('details')
             ->orderBy('name')
             ->get();
+    }
+
+    /** The first (non-deleted) step: the one a new tracking starts on. */
+    public function firstStep(): ?TracksetDetail
+    {
+        return $this->relationLoaded('details') ? $this->details->first() : $this->details()->first();
+    }
+
+    /** Creating a tracking in this set needs a document (its first step requires an attachment). */
+    public function needsAttachmentOnCreate(): bool
+    {
+        return (bool) $this->firstStep()?->requires_attachment;
     }
 
     /** Active track sets with the number of trackings, for the dashboard picker. */

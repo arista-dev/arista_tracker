@@ -1,7 +1,9 @@
 <?php
 
+use App\Http\Controllers\AuthController;
 use App\Http\Controllers\ConfigurationController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\TrackingController;
 use App\Http\Controllers\UiController;
 use App\Http\Middleware\EnsureUserContext;
@@ -15,7 +17,9 @@ use Illuminate\Support\Facades\Route;
 
 Route::get('/', fn (AppContext $context) => redirect()->route($context->homeRoute()))
     ->middleware(EnsureUserContext::class);
-Route::get('/login', [UiController::class, 'login'])->name('login');
+Route::get('/login', [AuthController::class, 'showLogin'])->name('login');
+Route::post('/login', [AuthController::class, 'login'])->name('login.attempt');
+Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
 
 // Public viewer (prototype)
 Route::get('/viewer', [UiController::class, 'viewer'])->name('viewer.index');
@@ -25,6 +29,11 @@ Route::middleware(EnsureUserContext::class)->group(function () {
     Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
     Route::get('/dashboard/list', [DashboardController::class, 'list'])->name('dashboard.list');
     Route::post('/switch-company', [DashboardController::class, 'switchCompany'])->name('switch_company');
+
+    Route::get('/notifications', [NotificationController::class, 'index'])->name('notifications.index');
+    Route::get('/notifications/poll', [NotificationController::class, 'poll'])->name('notifications.poll');
+    Route::get('/notifications/{id}', [NotificationController::class, 'open'])->whereUuid('id')->name('notifications.open');
+    Route::post('/notifications/read-all', [NotificationController::class, 'readAll'])->name('notifications.read_all');
 
     Route::get('/tracking', [TrackingController::class, 'index'])->name('tracking.index');
     Route::post('/tracking', [TrackingController::class, 'store'])->name('tracking.store');

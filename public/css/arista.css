@@ -338,3 +338,12 @@ html[data-bs-sidebar^=folded] .navbar-vertical:not(:hover) .navbar-brand {
         position: static;
     }
 }
+
+/* Notifications (bell) */
+.notif-menu { width: 380px; max-width: calc(100vw - 2rem); }
+.notif-menu .card { border: 0; }
+.notif-list { max-height: 420px; overflow-y: auto; }
+.notif-unread { background: var(--tblr-primary-lt, rgba(32, 107, 196, .06)); }
+.badge-notification { position: absolute; top: 2px; right: 0; font-size: .65rem; padding: .2em .45em; }
+.notif-toast { width: 340px; cursor: pointer; }
+.notif-toast .toast-header .badge { width: .5rem; height: .5rem; padding: 0; border-radius: 50%; }

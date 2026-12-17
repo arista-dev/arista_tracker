@@ -37,6 +37,21 @@
                 </div>
             </div>
 
+            {{-- Notifications (refreshed every 30 s by arista.js, see NotificationController::poll) --}}
+            @php $notif = $notifications ?? ['unread' => 0, 'items' => []]; @endphp
+            <div class="nav-item dropdown" data-notif-bell data-poll-url="{{ route('notifications.poll') }}"
+                data-poll-interval="30000">
+                <a href="#" class="nav-link px-2 position-relative" data-bs-toggle="dropdown" data-bs-auto-close="outside"
+                    aria-label="Notifikasi" title="Notifikasi">
+                    <i class="ti ti-bell fs-2"></i>
+                    <span class="badge bg-red text-red-fg badge-notification badge-pill" data-notif-count
+                        @if ($notif['unread'] === 0) hidden @endif>{{ $notif['unread'] > 99 ? '99+' : $notif['unread'] }}</span>
+                </a>
+                <div class="dropdown-menu dropdown-menu-end dropdown-menu-arrow dropdown-menu-card notif-menu" data-notif-menu>
+                    @include('notifications._menu', ['notif' => $notif])
+                </div>
+            </div>
+
             {{-- Theme toggle --}}
             <a href="?theme=dark" class="nav-link px-2 hide-theme-dark" title="Dark mode" data-bs-toggle="tooltip"
                 data-bs-placement="bottom"><i class="ti ti-moon fs-2"></i></a>
@@ -59,8 +74,11 @@
                     <a href="#" class="dropdown-item"><i class="ti ti-user me-2"></i>Profile</a>
                     <a href="#" class="dropdown-item"><i class="ti ti-key me-2"></i>Change password</a>
                     <div class="dropdown-divider"></div>
-                    <a href="{{ route('login') }}" class="dropdown-item text-danger"><i
-                            class="ti ti-logout me-2"></i>Logout</a>
+                    <form method="post" action="{{ route('logout') }}" data-no-loading>
+                        @csrf
+                        <button type="submit" class="dropdown-item text-danger"><i
+                                class="ti ti-logout me-2"></i>Logout</button>
+                    </form>
                 </div>
             </div>
         </div>

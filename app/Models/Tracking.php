@@ -382,13 +382,29 @@ class Tracking extends Model
      * New tracking: database function save_tracking() with tracking id 0.
      * It picks the first step, makes the TRC number and writes the first history row.
      */
-    public static function createTracking(Trackset $trackset, int $userId, array $data): self
+    public static function createTracking(Trackset $trackset, int $userId, array $data, ?UploadedFile $file = null): self
     {
-        return self::callFunction(
-            'SELECT * FROM public.save_tracking(?, ?, ?, ?::jsonb, ?)',
-            [0, $trackset->id, $userId, json_encode($data, JSON_UNESCAPED_UNICODE), self::SOURCE],
-            'trackset_id',
-        );
+        // First-step document: stored first, recorded by save_tracking(), removed again if refused
+        $stored = $file ? TrackingAttachment::storeFile('trackings/new/' . now()->format('Ym'), $file) : null;
+        if ($stored) {
+            $data['attachment'] = $stored;
+        }
+
+        try {
+            $tracking = self::callFunction(
+                'SELECT * FROM public.save_tracking(?, ?, ?, ?::jsonb, ?)',
+                [0, $trackset->id, $userId, json_encode($data, JSON_UNESCAPED_UNICODE), self::SOURCE],
+                'trackset_id',
+            );
+        } catch (\Throwable $e) {
+            if ($stored) {
+                TrackingAttachment::deleteFile($stored);
+            }
+            throw $e;
+        }
+        NotificationOutbox::processSafely($tracking->id);
+
+        return $tracking;
     }
 
     /**
@@ -426,7 +442,7 @@ class Tracking extends Model
         }
 
         try {
-            return self::callFunction(
+            $tracking = self::callFunction(
                 'SELECT * FROM public.save_tracking(?, ?, ?, ?::jsonb, ?)',
                 [$this->id, $this->trackset_id, $userId, json_encode($data, JSON_UNESCAPED_UNICODE), self::SOURCE],
             );
@@ -436,6 +452,10 @@ class Tracking extends Model
             }
             throw $e;
         }
+
+        NotificationOutbox::processSafely($tracking->id);
+
+        return $tracking;
     }
 
     /**
@@ -459,6 +479,155 @@ class Tracking extends Model
         }
 
         return (new static())->newFromBuilder((array) $row);
+    }
+
+    /* -----------------------------------------------------------------
+     | Notifications: who is told about a history row, and what it says.
+     | Rule: "whose turn is it now?", and never someone who can't open the tracking.
+     * ----------------------------------------------------------------- */
+
+    /**
+     * @return array{kind: string, title: string, body: string, icon: string, color: string, recipients: \Illuminate\Support\Collection<int, User>}
+     */
+    public function notificationPlan(TrackingDetail $event): array
+    {
+        $step = $event->step;
+        $who = $event->creator?->name ?? 'Sistem';
+        $trc = $this->trc_number;
+        $notes = trim((string) $event->notes);
+        $next = $step ? $this->stepAfter($step) : null;
+        $recipients = collect();
+
+        switch ($event->action) {
+            case TrackingDetail::ACTION_ADVANCE:
+            case TrackingDetail::ACTION_SKIP:
+            case TrackingDetail::ACTION_APPROVE:
+                if (! $next || $step?->isFinal()) {
+                    $kind = 'completed';
+                    $recipients = $this->usersByIds([$this->created_by, $this->assigned_to]);
+                    break;
+                }
+                $isFirst = (int) TrackingDetail::where('tracking_id', $this->id)->min('id') === $event->id;
+                $kind = $isFirst ? 'created' : ($event->action === TrackingDetail::ACTION_APPROVE ? 'approved' : 'waiting');
+                // Work sent again after a rejection
+                if ($kind === 'waiting' && TrackingDetail::where('tracking_id', $this->id)->where('id', '<', $event->id)
+                        ->whereNotIn('action', [TrackingDetail::ACTION_PENDING, TrackingDetail::ACTION_UNPENDING])
+                        ->orderByDesc('id')->value('action') === TrackingDetail::ACTION_REJECT) {
+                    $kind = 'resubmitted';
+                }
+                // A final step closes on its own (its own row says "completed"); a system step has no person
+                if (! $next->isFinal() && ! $next->isSystem()) {
+                    $recipients = $this->actorsOf($next);
+                }
+                if ($kind === 'approved') {
+                    $recipients = $recipients->merge($this->usersByIds([$this->submitterBefore($step, $event), $this->assigned_to]));
+                }
+                break;
+
+            case TrackingDetail::ACTION_REJECT:
+                $kind = 'rejected';
+                $target = $step?->rejectTo;
+                $recipients = ($target ? $this->actorsOf($target) : collect())
+                    ->merge($this->usersByIds([$this->submitterBefore($step, $event), $this->assigned_to]));
+                break;
+
+            case TrackingDetail::ACTION_REVERSE:
+                $kind = 'reversed';
+                $recipients = ($next ? $this->actorsOf($next) : collect())->merge($this->usersByIds([$this->assigned_to]));
+                break;
+
+            default: // pending / unpending
+                $kind = $event->action === TrackingDetail::ACTION_PENDING ? 'pending' : 'unpending';
+                $recipients = $this->usersByIds([$this->assigned_to, $this->created_by]);
+        }
+
+        $stepName = $step?->action ?? '-';
+        $nextName = $next?->action ?? '-';
+        [$title, $body, $icon, $color] = match ($kind) {
+            'created' => ["Tracking baru {$trc}", "Menunggu {$nextName} · oleh {$who}", 'route', 'blue'],
+            'waiting' => ["{$trc}: {$stepName} selesai", "Menunggu {$nextName} · oleh {$who}", 'arrow-right', 'blue'],
+            'resubmitted' => ["{$trc}: revisi {$stepName} dikirim", "Menunggu {$nextName} · oleh {$who}", 'send', 'orange'],
+            'approved' => ["{$trc}: {$stepName} disetujui", "Lanjut ke {$nextName} · oleh {$who}", 'circle-check', 'green'],
+            'rejected' => ["{$trc}: {$stepName} ditolak",
+                ($notes !== '' ? "{$notes} · " : '') . 'Revisi ' . ($step?->rejectTo?->action ?? '-') . " · oleh {$who}", 'circle-x', 'red'],
+            'reversed' => ["{$trc}: kembali ke {$stepName}", ($notes !== '' ? "{$notes} · " : '') . "oleh {$who}", 'arrow-back-up', 'orange'],
+            'pending' => ["{$trc}: pending", ($notes !== '' ? "{$notes} · " : '') . "oleh {$who}", 'lock', 'red'],
+            'unpending' => ["{$trc}: pending dibuka", "oleh {$who}", 'lock-open', 'green'],
+            default => ["{$trc}: selesai", "{$this->plate_number} · oleh {$who}", 'flag', 'green'],
+        };
+
+        // Not the person who did it, only active users, and only those who can open the tracking
+        $recipients = $recipients->filter()->unique('id')
+            ->reject(fn (User $u) => $u->id === $event->created_by)
+            ->filter(fn (User $u) => $this->canBeOpenedBy($u))
+            ->values();
+
+        return compact('kind', 'title', 'body', 'icon', 'color', 'recipients');
+    }
+
+    /** The next non-deleted step after $step in this tracking's track set. */
+    private function stepAfter(TracksetDetail $step): ?TracksetDetail
+    {
+        return TracksetDetail::where('trackset_id', $this->trackset_id)
+            ->where('sequence', '>', $step->sequence)
+            ->orderBy('sequence')->orderBy('id')
+            ->first();
+    }
+
+    /** Users of this tracking's company whose role may do $step (none listed = just the assignee). */
+    private function actorsOf(TracksetDetail $step): \Illuminate\Support\Collection
+    {
+        $roles = $step->allowed_roles ?? [];
+        if ($roles === []) {
+            return $this->usersByIds([$this->assigned_to]);
+        }
+
+        return User::where('is_active', true)
+            ->whereHas('details', fn ($q) => $q->where('company_id', $this->company_id)->whereIn('role_id', $roles))
+            ->get();
+    }
+
+    /** Who submitted the work an approval step just judged (latest completion of the step before it). */
+    private function submitterBefore(?TracksetDetail $approvalStep, TrackingDetail $event): ?int
+    {
+        if (! $approvalStep) {
+            return null;
+        }
+        $previous = TracksetDetail::withTrashed()->where('trackset_id', $this->trackset_id)
+            ->where('sequence', '<', $approvalStep->sequence)
+            ->orderByDesc('sequence')->first();
+
+        return $previous ? TrackingDetail::where('tracking_id', $this->id)
+            ->where('trackset_detail_id', $previous->id)
+            ->whereIn('action', [TrackingDetail::ACTION_ADVANCE, TrackingDetail::ACTION_SKIP, TrackingDetail::ACTION_APPROVE])
+            ->where('id', '<', $event->id)
+            ->orderByDesc('id')
+            ->value('created_by') : null;
+    }
+
+    private function usersByIds(array $ids): \Illuminate\Support\Collection
+    {
+        $ids = array_values(array_unique(array_filter($ids)));
+
+        return $ids ? User::where('is_active', true)->whereIn('id', $ids)->get() : collect();
+    }
+
+    /** Same rule as the pages: tracking.view in this company, plus all_access or assigned/created. */
+    private function canBeOpenedBy(User $user): bool
+    {
+        $membership = UserDetail::where('user_id', $user->id)
+            ->where('company_id', $this->company_id)
+            ->with('role.permissions')
+            ->first();
+        $permissions = $membership?->role?->permissions->pluck('permission')->all() ?? [];
+
+        if (! in_array('tracking.view', $permissions, true)) {
+            return false;
+        }
+
+        return in_array('tracking.all_access', $permissions, true)
+            || $this->assigned_to === $user->id
+            || $this->created_by === $user->id;
     }
 
     /** Soft delete, remembering who did it. */

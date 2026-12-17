@@ -8,6 +8,8 @@
 --                         branch_id   a branch of that company (required)
 --                       The TRC number is built from that company + branch. The tracking itself
 --                       belongs to the track set's company (trackings.company_id).
+--                         attachment  {disk, path, original_name, mime, size}: required when the first
+--                                     step has requires_attachment; stored on the first history row
 --   p_tracking_id > 0   status change. p_data:
 --       action           advance | skip | approve | reject | reverse | pending | unpending
 --       notes            required for reject and reverse
@@ -92,6 +94,11 @@ BEGIN
             RAISE EXCEPTION 'Branch not found in the selected company.' USING HINT = 'branch_id';
         END IF;
 
+        -- First step needs a document (e.g. supplier uploads the invoice when creating)
+        IF v_first.requires_attachment AND jsonb_typeof(p_data->'attachment') IS DISTINCT FROM 'object' THEN
+            RAISE EXCEPTION '"%" needs an attachment.', v_first.action USING HINT = 'attachment';
+        END IF;
+
         INSERT INTO public.trackings (
             uuid,
             company_id,
@@ -158,7 +165,23 @@ BEGIN
             'Tracking dibuat.',
             p_user_id,
             NOW()
-        );
+        )
+        RETURNING id INTO v_detail_id;
+
+        -- Attachment of the first step (the file is already stored by the application)
+        v_file := p_data->'attachment';
+        IF jsonb_typeof(v_file) = 'object' THEN
+            INSERT INTO public.tracking_attachments (tracking_detail_id, disk, path, original_name, mime, size, uploaded_by)
+            VALUES (
+                v_detail_id,
+                COALESCE(NULLIF(v_file->>'disk', ''), 'local'),
+                v_file->>'path',
+                LEFT(COALESCE(v_file->>'original_name', 'attachment'), 255),
+                v_file->>'mime',
+                NULLIF(v_file->>'size', '')::BIGINT,
+                p_user_id
+            );
+        END IF;
 
         RETURN v_tracking;
     END IF;

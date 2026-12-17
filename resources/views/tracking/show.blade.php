@@ -26,25 +26,28 @@
                 @endif
             </h2>
         </div>
-        @if ($canUpdate || $canDelete)
-            <div class="col-auto ms-auto d-print-none">
-                <div class="btn-list">
-                    @if ($canUpdate)
-                        <button type="button" class="btn btn-outline-primary" data-bs-toggle="modal" data-bs-target="#modal-edit-tracking">
-                            <i class="ti ti-pencil me-1"></i>Edit
-                        </button>
-                    @endif
-                    @if ($canDelete)
-                        <form method="post" action="{{ route('tracking.destroy', $tracking->uuid) }}"
-                            onsubmit="return confirm('Hapus tracking {{ $tracking->trc_number }}?')">
-                            @csrf
-                            <input type="hidden" name="_method" value="DELETE">
-                            <button type="submit" class="btn btn-outline-danger"><i class="ti ti-trash me-1"></i>Delete
-                                Tracking</button>
-                        </form>
-                    @endif
+        @if (!$tracking->finished_at)
+            @if ($canUpdate || $canDelete)
+                <div class="col-auto ms-auto d-print-none">
+                    <div class="btn-list">
+                        @if ($canUpdate)
+                            <button type="button" class="btn btn-outline-primary" data-bs-toggle="modal"
+                                data-bs-target="#modal-edit-tracking">
+                                <i class="ti ti-pencil me-1"></i>Edit
+                            </button>
+                        @endif
+                        @if ($canDelete)
+                            <form method="post" action="{{ route('tracking.destroy', $tracking->uuid) }}"
+                                onsubmit="return confirm('Hapus tracking {{ $tracking->trc_number }}?')">
+                                @csrf
+                                <input type="hidden" name="_method" value="DELETE">
+                                <button type="submit" class="btn btn-outline-danger"><i class="ti ti-trash me-1"></i>Delete
+                                    Tracking</button>
+                            </form>
+                        @endif
+                    </div>
                 </div>
-            </div>
+            @endif
         @endif
     </div>
 @endsection
@@ -109,7 +112,14 @@
                         </div>
                         <div class="datagrid-item">
                             <div class="datagrid-title">Branch</div>
-                            <div class="datagrid-content">@if ($tracking->branch)<span class="text-secondary">{{ $tracking->branch->company?->code }}</span> &middot; {{ $tracking->branch->branch_name }}@else - @endif</div>
+                            <div class="datagrid-content">
+                                @if ($tracking->branch)
+                                    <span class="text-secondary">{{ $tracking->branch->company?->code }}</span> &middot;
+                                    {{ $tracking->branch->branch_name }}
+                                @else
+                                    -
+                                @endif
+                            </div>
                         </div>
                         <div class="datagrid-item">
                             <div class="datagrid-title">Assign To</div>
@@ -172,7 +182,9 @@
                                     &middot; {{ $P::time($rejection->created_at) }}</div>
                                 <div>{{ $rejection->notes }}</div>
                                 @if ($nextStep)
-                                    <div class="small mt-1">Perbaiki lalu submit ulang <strong>{{ $nextStep->action }}</strong>.</div>
+                                    <div class="small mt-1">Perbaiki lalu submit ulang
+                                        <strong>{{ $nextStep->action }}</strong>.
+                                    </div>
                                 @endif
                             </div>
                         @endif
@@ -181,7 +193,8 @@
                                 <div class="form-label">Dokumen yang direview</div>
                                 @if ($underReview)
                                     <div class="small text-secondary mb-2">{{ $underReview->step->action }} &middot;
-                                        {{ $underReview->creator?->username ?? '-' }} &middot; {{ $P::time($underReview->created_at) }}</div>
+                                        {{ $underReview->creator?->username ?? '-' }} &middot;
+                                        {{ $P::time($underReview->created_at) }}</div>
                                     @if ($underReview->notes)
                                         <p class="mb-2">{{ $underReview->notes }}</p>
                                     @endif
@@ -220,7 +233,8 @@
                             @elseif ($nextStep && !$isPending && $nextStep->isApproval())
                                 @if ($canMoveNext)
                                     <button type="submit" name="action" value="approve" class="btn btn-success">
-                                        <i class="ti ti-circle-check me-1"></i>Approve &middot; {{ $nextStep->action }}</button>
+                                        <i class="ti ti-circle-check me-1"></i>Approve &middot;
+                                        {{ $nextStep->action }}</button>
                                     <button type="button" class="btn btn-outline-danger" data-bs-toggle="modal"
                                         data-bs-target="#modal-reject">
                                         <i class="ti ti-circle-x me-1"></i>Reject</button>
@@ -232,7 +246,8 @@
                             @elseif ($nextStep && !$isPending)
                                 @if ($canMoveNext)
                                     <button type="submit" name="action" value="advance" class="btn btn-primary">
-                                        <i class="ti ti-{{ $rejection ? 'send' : 'arrow-right' }} me-1"></i>{{ $rejection ? 'Submit Revisi · ' : '' }}{{ $nextStep->action }}</button>
+                                        <i
+                                            class="ti ti-{{ $rejection ? 'send' : 'arrow-right' }} me-1"></i>{{ $rejection ? 'Submit Revisi · ' : '' }}{{ $nextStep->action }}</button>
                                     {{-- <button type="submit" name="action" value="skip"
                                         class="btn btn-outline-secondary">
                                         <i class="ti ti-player-skip-forward me-1"></i>Tanpa Pengerjaan</button> --}}

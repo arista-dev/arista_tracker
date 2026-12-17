@@ -14,33 +14,37 @@
         <div class="card card-md">
             <div class="card-body">
                 <h2 class="h2 text-center mb-1">Masuk ke akun Anda</h2>
-                <p class="text-secondary text-center mb-4">Gunakan username dan password ADMS Anda.</p>
+                <p class="text-secondary text-center mb-4">Gunakan username dan password Arista Tracker Anda.</p>
 
-                <form action="{{ route('dashboard') }}" method="get" autocomplete="off" novalidate>
+                @if (session('success'))
+                    <div class="alert alert-success" role="alert">{{ session('success') }}</div>
+                @endif
+                @error('username')
+                    <div class="alert alert-danger" role="alert">{{ $message }}</div>
+                @enderror
+
+                <form action="{{ route('login.attempt') }}" method="post" autocomplete="off" novalidate>
+                    @csrf
                     <div class="mb-3">
                         <label class="form-label" for="username">Username</label>
                         <div class="input-icon">
                             <span class="input-icon-addon"><i class="ti ti-user"></i></span>
-                            <input type="text" id="username" name="username" class="form-control" placeholder="Username"
-                                autocomplete="username" required>
+                            <input type="text" id="username" name="username" value="{{ old('username') }}"
+                                @class(['form-control', 'is-invalid' => $errors->has('username')]) placeholder="Username"
+                                autocomplete="username" required autofocus>
                         </div>
                     </div>
                     <div class="mb-2">
                         <label class="form-label" for="password">Password</label>
                         <div class="input-group input-group-flat">
-                            <input type="password" id="password" name="password" class="form-control"
+                            <input type="password" id="password" name="password"
+                                @class(['form-control', 'is-invalid' => $errors->has('password')])
                                 placeholder="Password" autocomplete="current-password" required>
                             <span class="input-group-text">
                                 <a href="#" class="link-secondary" data-toggle-password="#password" title="Show password"
                                     data-bs-toggle="tooltip"><i class="ti ti-eye"></i></a>
                             </span>
                         </div>
-                    </div>
-                    <div class="mb-2">
-                        <label class="form-check">
-                            <input type="checkbox" class="form-check-input">
-                            <span class="form-check-label">Ingat saya di perangkat ini</span>
-                        </label>
                     </div>
                     <div class="form-footer">
                         <button type="submit" class="btn btn-primary w-100"><i class="ti ti-login-2 me-2"></i>Login</button>

@@ -125,6 +125,7 @@ class AppContext
             ],
             'permissions' => $permissions,
             'menus' => Menu::getForUser($permissions, $current?->company_id),
+            'notifications' => $user?->notificationSummary() ?? ['unread' => 0, 'items' => []],
             'companies' => $this->memberships()->map(fn (UserDetail $d) => [
                 'id' => $d->company_id,
                 'short' => $d->company->code,

@@ -37,11 +37,14 @@ class TrackingAttachment extends Model
      * Store an uploaded file on the private disk (random name). The row is written by the
      * database function save_tracking() from what this returns.
      */
-    public static function storeFile(Tracking $tracking, UploadedFile $file): array
+    public static function storeFile(Tracking|string $where, UploadedFile $file): array
     {
+        // An existing tracking gets its own folder; a new one (no uuid yet) goes by month
+        $folder = $where instanceof Tracking ? 'trackings/' . $where->uuid : $where;
+
         return [
             'disk' => 'local',
-            'path' => $file->store('trackings/' . $tracking->uuid, 'local'),
+            'path' => $file->store($folder, 'local'),
             'original_name' => mb_substr($file->getClientOriginalName(), 0, 255),
             'mime' => $file->getMimeType(),
             'size' => $file->getSize(),

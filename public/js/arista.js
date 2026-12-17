@@ -152,6 +152,24 @@
         onBrand(type.dataset.old, color.dataset.old);
     });
 
+    // Add New modal: show the document upload when the chosen track set's first step needs one
+    document.querySelectorAll('[data-first-attachment]').forEach(function (box) {
+        var form = box.closest('form');
+        var input = box.querySelector('input[type=file]');
+        var label = box.querySelector('[data-first-step-name]');
+        function sync() {
+            var r = form.querySelector('[data-trackset-radio]:checked');
+            var needs = !!r && r.getAttribute('data-needs-attachment') === '1';
+            box.hidden = !needs;
+            input.required = needs;
+            input.disabled = !needs;          // not sent at all when not needed
+            if (!needs) input.value = '';
+            if (label && r) label.textContent = r.getAttribute('data-first-step') || '';
+        }
+        form.querySelectorAll('[data-trackset-radio]').forEach(function (r) { r.addEventListener('change', sync); });
+        sync();
+    });
+
     // Linked dropdowns: Company -> Branch, from the JSON in [data-branch-tree]
     document.querySelectorAll('[data-branch-picker]').forEach(function (box) {
         var treeEl = box.querySelector('[data-branch-tree]');
@@ -236,6 +254,90 @@
         wrap.appendChild(el);
         setTimeout(function () { el.remove(); }, 3500);
     };
+
+    // Notification bell: poll for new notifications, update the badge + dropdown, toast new ones
+    (function () {
+        var bell = document.querySelector('[data-notif-bell]');
+        if (!bell || !window.fetch) return;
+        var url = bell.getAttribute('data-poll-url');
+        var interval = parseInt(bell.getAttribute('data-poll-interval'), 10) || 30000;
+        var countEl = bell.querySelector('[data-notif-count]');
+        var menu = bell.querySelector('[data-notif-menu]');
+        var baseTitle = document.title.replace(/^\(\d+\+?\)\s*/, '');
+        var seen = {};
+        var timer = null;
+        var delay = interval;
+        var stopped = false;
+
+        bell.querySelectorAll('[data-notif-id]').forEach(function (a) { seen[a.getAttribute('data-notif-id')] = true; });
+
+        function setCount(n) {
+            countEl.hidden = n === 0;
+            countEl.textContent = n > 99 ? '99+' : String(n);
+            document.title = (n > 0 ? '(' + (n > 99 ? '99+' : n) + ') ' : '') + baseTitle;
+        }
+
+        function toast(item) {
+            var wrap = document.getElementById('toast-wrap');
+            if (!wrap) {
+                wrap = document.createElement('div');
+                wrap.id = 'toast-wrap';
+                wrap.className = 'toast-container position-fixed bottom-0 end-0 p-3';
+                wrap.style.zIndex = 1090;
+                document.body.appendChild(wrap);
+            }
+            var el = document.createElement('a');
+            el.href = item.url;
+            el.className = 'toast show d-block text-reset text-decoration-none notif-toast';
+            el.setAttribute('role', 'status');
+            el.innerHTML = '<div class="toast-header"><span class="badge bg-' + (item.color || 'blue') + ' me-2"></span>' +
+                '<strong class="me-auto"></strong><small class="text-secondary">baru</small>' +
+                '<button type="button" class="btn-close ms-2" aria-label="Close"></button></div>' +
+                '<div class="toast-body"></div>';
+            el.querySelector('strong').textContent = item.title;
+            el.querySelector('.toast-body').textContent = item.body;
+            el.querySelector('.btn-close').addEventListener('click', function (e) { e.preventDefault(); el.remove(); });
+            wrap.appendChild(el);
+            setTimeout(function () { el.remove(); }, 8000);
+        }
+
+        function schedule() {
+            clearTimeout(timer);
+            if (!stopped && !document.hidden) timer = setTimeout(poll, delay);
+        }
+
+        function poll() {
+            fetch(url, { headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }, credentials: 'same-origin' })
+                .then(function (r) {
+                    // Logged out (redirected to the login page) -> stop polling
+                    if (r.status === 401 || r.redirected || !(r.headers.get('content-type') || '').includes('json')) { stopped = true; return null; }
+                    if (!r.ok) throw new Error('HTTP ' + r.status);
+                    return r.json();
+                })
+                .then(function (data) {
+                    if (!data) return;
+                    delay = interval;
+                    setCount(data.unread);
+                    // Don't swap the list while the user has the dropdown open
+                    if (!menu.classList.contains('show')) menu.innerHTML = data.html;
+                    data.items.slice().reverse().forEach(function (item) {
+                        if (!seen[item.id]) {
+                            seen[item.id] = true;
+                            if (!item.read) toast(item);
+                        }
+                    });
+                })
+                .catch(function () { delay = Math.min(delay * 2, 300000); })   // back off up to 5 min
+                .then(schedule);
+        }
+
+        // Only poll while the tab is visible; check right away when it comes back
+        document.addEventListener('visibilitychange', function () {
+            if (document.hidden) { clearTimeout(timer); } else { poll(); }
+        });
+        setCount(parseInt(countEl.textContent, 10) || 0);
+        schedule();
+    })();
 
     // Anything marked data-demo-action just shows a toast instead of calling the backend
     document.addEventListener('click', function (e) {

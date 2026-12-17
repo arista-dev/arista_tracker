@@ -69,4 +69,88 @@ class User extends Authenticatable
             ->orderBy('username')
             ->get();
     }
+
+    /* ---------------- In-app notifications (bell) ---------------- */
+
+    /** For the header: unread count and the latest few. */
+    public function notificationSummary(int $limit = 8): array
+    {
+        return [
+            'unread' => $this->unreadNotifications()->count(),
+            'items' => $this->notifications()->limit($limit)->get()
+                ->map(fn ($n) => self::presentNotification($n))->all(),
+        ];
+    }
+
+    /** Full list, newest first. */
+    public function getNotificationList(int $perPage = 20): \Illuminate\Contracts\Pagination\LengthAwarePaginator
+    {
+        return $this->notifications()->paginate($perPage)
+            ->through(fn ($n) => self::presentNotification($n));
+    }
+
+    /** One of this user's notifications; 404 for anyone else's. */
+    public function findNotificationOrFail(string $id): \Illuminate\Notifications\DatabaseNotification
+    {
+        return $this->notifications()->whereKey($id)->firstOrFail();
+    }
+
+    public function markAllNotificationsRead(): int
+    {
+        return $this->unreadNotifications()->update(['read_at' => now()]);
+    }
+
+    private static function presentNotification(\Illuminate\Notifications\DatabaseNotification $n): array
+    {
+        $d = $n->data;
+
+        return [
+            'id' => $n->id,
+            'title' => $d['title'] ?? 'Notifikasi',
+            'body' => $d['body'] ?? '',
+            'icon' => $d['icon'] ?? 'bell',
+            'color' => $d['color'] ?? 'blue',
+            'read' => $n->read_at !== null,
+            'time' => $n->created_at?->diffForHumans(),
+            'url' => route('notifications.open', $n->id),
+        ];
+    }
+
+    /* ---------------- Login ---------------- */
+
+    /**
+     * The user for these credentials, or null. Same work whether or not the username
+     * exists (a dummy hash is checked), so response time doesn't reveal valid usernames.
+     */
+    public static function findByCredentials(string $username, string $password): ?self
+    {
+        $user = static::whereRaw('lower(username) = lower(?)', [trim($username)])->first();
+
+        $hash = $user?->password ?: '$2y$12$qltrLAEGrrlmjFUvwaWLKuD7uo/N76c.LkT.qayobdpPJjdT0xnQm';
+        if (! \Illuminate\Support\Facades\Hash::check($password, $hash) || ! $user) {
+            return null;
+        }
+
+        // Keep hashes current when the hashing cost changes
+        if (\Illuminate\Support\Facades\Hash::needsRehash($user->password)) {
+            $user->forceFill(['password' => \Illuminate\Support\Facades\Hash::make($password)])->save();
+        }
+
+        return $user;
+    }
+
+    /** Companies the user can work in (active role), first = default after login. */
+    public function firstCompanyId(): ?int
+    {
+        return $this->details()
+            ->whereHas('company')
+            ->whereHas('role', fn ($q) => $q->where('deleted', false))
+            ->orderBy('id')
+            ->value('company_id');
+    }
+
+    public function markLoggedIn(): void
+    {
+        $this->forceFill(['last_login_at' => now()])->save();
+    }
 }

@@ -20,5 +20,8 @@ class DatabaseSeeder extends Seeder
             DemoDataSeeder::class,
             ApprovalFlowDemoSeeder::class,
         ]);
+
+        // Demo history is not news: don't turn it into notifications
+        \App\Models\NotificationOutbox::markAllProcessed();
     }
 }

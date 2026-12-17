@@ -42,10 +42,13 @@
                 @endforeach
 
                 <li class="nav-item mt-lg-auto">
-                    <a class="nav-link" href="{{ route('login') }}">
-                        <span class="nav-link-icon"><i class="ti ti-logout"></i></span>
-                        <span class="nav-link-title">Logout</span>
-                    </a>
+                    <form method="post" action="{{ route('logout') }}" data-no-loading>
+                        @csrf
+                        <button type="submit" class="nav-link btn btn-link w-100 text-start border-0 rounded-0">
+                            <span class="nav-link-icon"><i class="ti ti-logout"></i></span>
+                            <span class="nav-link-title">Logout</span>
+                        </button>
+                    </form>
                 </li>
             </ul>
         </div>
