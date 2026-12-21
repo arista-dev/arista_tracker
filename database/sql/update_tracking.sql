@@ -1,6 +1,7 @@
 -- update_tracking: edit a tracking's data. Status changes are create_tracking().
 -- The track set can't be changed here (it is fixed once the tracking exists).
--- The branch is part of the TRC number, so it is only set when the tracking has none yet.
+-- The branch (trackings.ars_branch_id; p_data key "branch_id") is part of the TRC number,
+-- so it is only set when the tracking has none yet.
 -- A field that is missing or null in p_data keeps its current value.
 -- Errors: RAISE EXCEPTION (SQLSTATE P0001); HINT names the form field.
 
@@ -27,15 +28,20 @@ BEGIN
     END IF;
 
     -- A missing branch may be filled in: it must be a branch of an internal company
-    IF v_tracking.branch_id IS NULL AND v_branch_id IS NOT NULL AND NOT EXISTS (
+    IF v_tracking.ars_branch_id IS NULL AND v_branch_id IS NOT NULL AND NOT EXISTS (
             SELECT 1 FROM public.branches b JOIN public.companies c ON c.id = b.company_id
             WHERE b.id = v_branch_id AND c.company_type = 'internal' AND c.deleted_at IS NULL) THEN
         RAISE EXCEPTION 'Branch not found.' USING HINT = 'branch_id';
     END IF;
+    -- ...and its company must be linked to the tracking's company when that is a partner
+    IF v_tracking.ars_branch_id IS NULL AND v_branch_id IS NOT NULL AND NOT public.company_can_work_for(
+            (SELECT company_id FROM public.branches WHERE id = v_branch_id), v_tracking.company_id) THEN
+        RAISE EXCEPTION 'This company is not linked to the tracking''s company.' USING HINT = 'company_id';
+    END IF;
 
     UPDATE public.trackings
     SET
-        branch_id = COALESCE(branch_id, v_branch_id),   -- set once, never changed
+        ars_branch_id = COALESCE(ars_branch_id, v_branch_id),   -- set once, never changed
         vin = COALESCE(p_data->>'vin', vin),
         plate_number = COALESCE(p_data->>'plate_number', plate_number),
         engine_number = COALESCE(p_data->>'engine_number', engine_number),

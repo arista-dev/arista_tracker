@@ -130,7 +130,7 @@ class NotificationOutbox extends Model
                 continue;
             }
 
-            $notification = new TrackingActivity($tracking, $detail, $plan);
+            $notification = new TrackingActivity($tracking, $detail, $plan, $user->notify_company_id);
             $notification->id = $id;
             $user->notify($notification);
         }

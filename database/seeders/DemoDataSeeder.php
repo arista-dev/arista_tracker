@@ -32,7 +32,7 @@ class DemoDataSeeder extends Seeder
         'Dashboard' => ['dashboard.view'],
         'Tracking' => ['tracking.view'],
         'Report' => ['report.view', 'report.export'],
-        'Config User' => ['config.user'],
+        'Config User' => ['config.user', 'config.company'],   // user admins also manage companies + partner links
         'Config Role' => ['config.role'],
         'Config Trackset' => ['config.trackset'],
     ];
@@ -50,6 +50,10 @@ class DemoDataSeeder extends Seeder
             $roles = $this->seedRoles();
             $users = $this->seedUsers($companies, $roles);
             $branches = $this->seedAreasAndBranches($companies, $users);
+            // Memberships were created before the branches existed. The demo trackings are at
+            // Cikarang (CKR), so the demo users work there (company-level roles see all anyway)
+            DB::statement("UPDATE users_detail ud SET branch_id = b.id FROM branches b
+                WHERE ud.branch_id IS NULL AND b.company_id = ud.company_id AND b.short_name = 'CKR'");
             $steps = $this->seedTracksets($companies, $roles, $users);
             $this->seedTrackings($companies, $users, $steps, $branches);
         });
@@ -71,22 +75,25 @@ class DemoDataSeeder extends Seeder
     {
         $out = [];
         foreach (DemoData::roles() as $r) {
-            $role = Role::create(['name' => $r['name']]);
+            // allAccess: Administrator sees the whole company; Supervisor everything at their branch
+            $role = Role::create([
+                'name' => $r['name'],
+                'tracking_access' => $r['allAccess']
+                    ? ($r['allowDelete'] ? Role::ACCESS_COMPANY : Role::ACCESS_BRANCH)
+                    : Role::ACCESS_OWN,
+            ]);
 
             $permissions = [];
             foreach ($r['menus'] as $menu) {
                 $permissions = array_merge($permissions, self::MENU_PERMISSIONS[$menu] ?? []);
             }
             // Role flags become permissions, since roles only store a name
-            if (in_array('tracking.view', $permissions, true) && ! $r['viewOnly']) {
+            if (in_array('tracking.view', $permissions, true) && !$r['viewOnly']) {
                 $permissions[] = 'tracking.create';
                 $permissions[] = 'tracking.update';
             }
             if ($r['allowDelete']) {
                 $permissions[] = 'tracking.delete';
-            }
-            if ($r['allAccess']) {
-                $permissions[] = 'tracking.all_access';
             }
             if ($r['isLogistic']) {
                 $permissions[] = 'tracking.logistic';
@@ -135,7 +142,7 @@ class DemoDataSeeder extends Seeder
         $main = $out[DemoData::user()['username']];
         foreach (DemoData::companies() as $c) {
             $exists = UserDetail::where('user_id', $main->id)->where('company_id', $companies[$c['short']]->id)->exists();
-            if (! $exists) {
+            if (!$exists) {
                 UserDetail::create([
                     'user_id' => $main->id,
                     'company_id' => $companies[$c['short']]->id,
@@ -166,8 +173,11 @@ class DemoDataSeeder extends Seeder
 
             // The PDI track set uses DemoData's full step list; the others use EXTRA_STEPS
             $steps = isset(self::EXTRA_STEPS[$ts['name']])
-                ? array_map(fn ($label, $i) => ['ord' => $i + 1, 'label' => $label, 'trigger_by_ho' => $label === 'Finish'],
-                    self::EXTRA_STEPS[$ts['name']], array_keys(self::EXTRA_STEPS[$ts['name']]))
+                ? array_map(
+                    fn($label, $i) => ['ord' => $i + 1, 'label' => $label, 'trigger_by_ho' => $label === 'Finish'],
+                    self::EXTRA_STEPS[$ts['name']],
+                    array_keys(self::EXTRA_STEPS[$ts['name']])
+                )
                 : DemoData::statuses();
 
             foreach ($steps as $s) {
@@ -223,7 +233,7 @@ class DemoDataSeeder extends Seeder
 
         // Oldest first, so the daily counters run in creation order
         $rows = DemoData::trackings();
-        usort($rows, fn ($a, $b) => strcmp($a['createdOn'], $b['createdOn']));
+        usort($rows, fn($a, $b) => strcmp($a['createdOn'], $b['createdOn']));
 
         foreach ($rows as $t) {
             $trackset = Trackset::where('name', $t['tracksetName'])->firstOrFail();
@@ -234,11 +244,11 @@ class DemoDataSeeder extends Seeder
             $current = $setSteps[$t['status']['ord']];
 
             // Times for each finished step: a few hours apart, starting at creation
-            $stepTime = fn (int $ord) => $createdAt->copy()->addHours(($ord - 1) * 5)->addMinutes($ord * 7);
+            $stepTime = fn(int $ord) => $createdAt->copy()->addHours(($ord - 1) * 5)->addMinutes($ord * 7);
 
             $tracking = new Tracking([
                 'company_id' => $trackset->company_id,
-                'branch_id' => $branches[$trackset->company->code]['CKR']->id ?? null,
+                'ars_branch_id' => $branches[$trackset->company->code]['CKR']->id ?? null,
                 'trackset_id' => $trackset->id,
                 'current_detail_id' => $current->id,
                 // Same generator the trigger uses, but dated on the demo creation day
@@ -285,7 +295,7 @@ class DemoDataSeeder extends Seeder
                     'created_at' => $stepTime($ord),
                 ]);
 
-                if (! empty($item['attachment'])) {
+                if (!empty($item['attachment'])) {
                     TrackingAttachment::create([
                         'tracking_detail_id' => $detail->id,
                         'disk' => 'local',

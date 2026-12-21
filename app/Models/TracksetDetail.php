@@ -103,4 +103,12 @@ class TracksetDetail extends Model
             ->with('trackset')
             ->firstOrFail();
     }
+
+    /** One step of a track set shown on the dashboard (own or visible through trackings); 404 otherwise. */
+    public static function findForDashboard(\App\Support\AppContext $context, int $id): self
+    {
+        $visible = Trackset::getVisibleFor($context)->pluck('id');
+
+        return static::whereKey($id)->whereIn('trackset_id', $visible)->with('trackset')->firstOrFail();
+    }
 }

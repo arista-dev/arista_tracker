@@ -139,7 +139,7 @@
                 </div>
             </div>
 
-            <div class="card mb-3">
+            {{-- <div class="card mb-3">
                 <div class="card-header">
                     <h3 class="card-title"><i class="ti ti-user me-2 text-secondary"></i>Customer Info</h3>
                 </div>
@@ -152,7 +152,7 @@
                             class="ti ti-phone text-secondary mt-1"></i>{{ $P::maskPhone($tracking->customer_phone) }}
                     </div>
                 </div>
-            </div>
+            </div> --}}
         </div>
 
         {{-- Right: actions + timeline --}}
@@ -199,13 +199,7 @@
                                         <p class="mb-2">{{ $underReview->notes }}</p>
                                     @endif
                                     @forelse ($underReview->attachments as $file)
-                                        <a href="{{ route('tracking.attachment', [$tracking->uuid, $file->id]) }}"
-                                            class="d-inline-flex align-items-center gap-2 text-reset me-3">
-                                            <span class="attachment-thumb"><i
-                                                    class="ti ti-{{ str_contains((string) $file->mime, 'pdf') ? 'file-type-pdf' : 'photo' }}"></i></span>
-                                            <span class="small">{{ $file->original_name }}<br><span
-                                                    class="text-secondary">Download</span></span>
-                                        </a>
+                                        @include('tracking.partials.attachment', ['file' => $file])
                                     @empty
                                         <span class="text-secondary small">Tidak ada lampiran.</span>
                                     @endforelse
@@ -322,13 +316,7 @@
                                             <p class="mb-2">{{ $item->notes }}</p>
                                         @endif
                                         @foreach ($item->attachments as $file)
-                                            <a href="{{ route('tracking.attachment', [$tracking->uuid, $file->id]) }}"
-                                                class="d-inline-flex align-items-center gap-2 text-reset me-3">
-                                                <span class="attachment-thumb"><i
-                                                        class="ti ti-{{ str_contains((string) $file->mime, 'pdf') ? 'file-type-pdf' : 'photo' }}"></i></span>
-                                                <span class="small">{{ $file->original_name }}<br><span
-                                                        class="text-secondary">Download</span></span>
-                                            </a>
+                                            @include('tracking.partials.attachment', ['file' => $file])
                                         @endforeach
                                     </div>
                                 </div>

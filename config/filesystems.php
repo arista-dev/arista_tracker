@@ -41,7 +41,7 @@ return [
         'public' => [
             'driver' => 'local',
             'root' => storage_path('app/public'),
-            'url' => rtrim(env('APP_URL', 'http://localhost'), '/').'/storage',
+            'url' => rtrim(env('APP_URL', 'http://localhost'), '/') . '/storage',
             'visibility' => 'public',
             'throw' => false,
             'report' => false,
@@ -56,7 +56,10 @@ return [
             'url' => env('AWS_URL'),
             'endpoint' => env('AWS_ENDPOINT'),
             'use_path_style_endpoint' => env('AWS_USE_PATH_STYLE_ENDPOINT', false),
-            'throw' => false,
+            // No key/secret: the AWS SDK uses this machine's credentials (an IAM role on the
+            // server). Locally you can point it at a named profile: AWS_PROFILE=adms-prod-dev
+            ...(env('AWS_PROFILE') ? ['profile' => env('AWS_PROFILE')] : []),
+            'throw' => true,
             'report' => false,
         ],
 

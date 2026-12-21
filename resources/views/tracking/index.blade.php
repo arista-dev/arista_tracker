@@ -37,7 +37,7 @@
                 <div class="col-6 col-md-auto">
                     <select name="trackset_id" class="form-select" aria-label="Trackset" onchange="this.form.submit()">
                         <option value="">All Tracksets</option>
-                        @foreach ($trackSets as $ts)
+                        @foreach ($filterTrackSets ?? $trackSets as $ts)
                             <option value="{{ $ts->id }}" {{ (int) request('trackset_id') === $ts->id ? 'selected' : '' }}>{{ $ts->name }}</option>
                         @endforeach
                     </select>

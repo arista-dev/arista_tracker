@@ -84,6 +84,24 @@ class Menu extends Model
         return $menu;
     }
 
+    /** Route name of the first menu item the user may open (sidebar order), or null. */
+    public static function firstRouteForUser(array $permissions, ?int $companyId): ?string
+    {
+        foreach (static::cachedTree() as $item) {
+            if (! static::visible($item, $permissions, $companyId)) {
+                continue;
+            }
+            $candidates = $item['route_name'] === null ? $item['children'] : [$item];
+            foreach ($candidates as $c) {
+                if (static::visible($c, $permissions, $companyId) && Route::has($c['route_name'] ?? '')) {
+                    return $c['route_name'];
+                }
+            }
+        }
+
+        return null;
+    }
+
     public static function clearCache(): void
     {
         Cache::forget(self::CACHE_KEY);

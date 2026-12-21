@@ -7,7 +7,7 @@ use Illuminate\Support\Facades\Schema;
 
 /**
  * Master data per company: area and branches.
- * Also links trackings to branches: ars_branch_id -> branch_id (FK branches.id).
+ * Also links trackings to branches: trackings.ars_branch_id -> branches.id (FK).
  */
 return new class extends Migration
 {
@@ -42,34 +42,18 @@ return new class extends Migration
         DB::statement("ALTER TABLE branches ADD CONSTRAINT branches_branch_type_check CHECK (branch_type IN ('internal', 'external'))");
         DB::statement('CREATE UNIQUE INDEX branches_company_short_name_unique ON branches (company_id, lower(short_name))');
 
-        // trackings.ars_branch_id -> branch_id, now pointing at branches
-        if (Schema::hasColumn('trackings', 'ars_branch_id')) {
-            Schema::table('trackings', function (Blueprint $table) {
-                $table->renameColumn('ars_branch_id', 'branch_id');
-            });
-            DB::statement('ALTER INDEX IF EXISTS trackings_company_id_ars_branch_id_index RENAME TO trackings_company_id_branch_id_index');
-        }
-
-        // Old values that don't match a branch would break the foreign key
-        DB::statement('UPDATE trackings SET branch_id = NULL WHERE branch_id IS NOT NULL AND branch_id NOT IN (SELECT id FROM branches)');
-
+        // trackings.ars_branch_id now points at branches (older rows pointing nowhere are cleared)
+        DB::statement('UPDATE trackings SET ars_branch_id = NULL WHERE ars_branch_id IS NOT NULL AND ars_branch_id NOT IN (SELECT id FROM branches)');
         Schema::table('trackings', function (Blueprint $table) {
-            $table->foreign('branch_id')->references('id')->on('branches');
+            $table->foreign('ars_branch_id')->references('id')->on('branches');
         });
     }
 
     public function down(): void
     {
         Schema::table('trackings', function (Blueprint $table) {
-            $table->dropForeign(['branch_id']);
+            $table->dropForeign(['ars_branch_id']);
         });
-
-        if (Schema::hasColumn('trackings', 'branch_id')) {
-            Schema::table('trackings', function (Blueprint $table) {
-                $table->renameColumn('branch_id', 'ars_branch_id');
-            });
-            DB::statement('ALTER INDEX IF EXISTS trackings_company_id_branch_id_index RENAME TO trackings_company_id_ars_branch_id_index');
-        }
 
         Schema::dropIfExists('branches');
         Schema::dropIfExists('area');

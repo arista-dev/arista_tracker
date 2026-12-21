@@ -16,7 +16,8 @@ use Symfony\Component\HttpFoundation\Response;
  *   - opening a tracking and downloading attachments
  *   - every write (POST / PUT / PATCH / DELETE)
  *   - every 403 and 404 (someone probing for data they can't see), plus 419 / 429
- * Skipped: the bell poll, and login / logout (AuthController writes its own rows).
+ * Skipped: the bell poll, image thumbnails (preview), and login / logout (AuthController
+ * writes its own rows).
  *
  * Registered as global middleware (bootstrap/app.php), so 404s for unknown URLs are logged too.
  */
@@ -26,7 +27,9 @@ class LogAccess
     private const LOGGED_ROUTES = ['tracking.show', 'tracking.attachment'];
 
     /** Never logged here. */
-    private const SKIPPED_ROUTES = ['notifications.poll', 'login', 'login.attempt', 'logout'];
+    private const SKIPPED_ROUTES = ['notifications.poll', 'login', 'login.attempt', 'logout',
+        // thumbnails load with every page view; the download route (logged) is the one that matters
+        'tracking.attachment.preview'];
 
     /** Always logged, whatever the route. */
     private const LOGGED_STATUSES = [403, 404, 419, 429];

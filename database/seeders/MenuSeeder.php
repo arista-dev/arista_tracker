@@ -33,7 +33,10 @@ class MenuSeeder extends Seeder
                 ]],
             ['title' => 'Configuration', 'icon' => 'ti-settings', 'active_routes' => 'configuration.*',
                 'children' => [
-                    ['title' => 'User Management', 'route_name' => 'configuration.user', 'permissions' => ['config.user']],
+                    ['title' => 'Master Company', 'route_name' => 'configuration.company',
+                        'active_routes' => 'configuration.company*', 'permissions' => ['config.company']],
+                    ['title' => 'Master User', 'route_name' => 'configuration.user',
+                        'active_routes' => 'configuration.user*', 'permissions' => ['config.user']],
                     ['title' => 'Role Management', 'route_name' => 'configuration.role', 'permissions' => ['config.role']],
                     ['title' => 'Track Set Management', 'route_name' => 'configuration.trackset',
                         'active_routes' => 'configuration.trackset*', 'permissions' => ['config.trackset']],

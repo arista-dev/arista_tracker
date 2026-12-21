@@ -19,6 +19,7 @@ class TrackingActivity extends Notification
         private Tracking $tracking,
         private TrackingDetail $detail,
         private array $plan,
+        private ?int $companyId = null,   // where the recipient can open it (branch's or track set's company)
     ) {
     }
 
@@ -36,7 +37,7 @@ class TrackingActivity extends Notification
             'icon' => $this->plan['icon'],
             'color' => $this->plan['color'],
             'tracking_uuid' => $this->tracking->uuid,
-            'company_id' => $this->tracking->company_id,
+            'company_id' => $this->companyId ?? $this->tracking->company_id,
             'trc_number' => $this->tracking->trc_number,
             'plate_number' => $this->tracking->plate_number,
             'actor' => $this->detail->creator?->name,

@@ -31,6 +31,7 @@
                 <thead>
                     <tr>
                         <th>Role Name</th>
+                        <th>Tracking access</th>
                         <th>Permissions</th>
                     </tr>
                 </thead>
@@ -38,6 +39,10 @@
                     @foreach ($roles as $r)
                         <tr data-row>
                             <td class="fw-medium text-nowrap">{{ $r->name }}</td>
+                            <td class="text-nowrap">
+                                <span class="badge bg-{{ ['company' => 'green', 'branch' => 'blue'][$r->tracking_access] ?? 'secondary' }}-lt">
+                                    {{ \App\Models\Role::ACCESS_LABELS[$r->tracking_access] ?? $r->tracking_access }}</span>
+                            </td>
                             <td>
                                 @forelse ($r->permissions->sortBy('permission') as $p)
                                     <span class="badge bg-{{ str_starts_with($p->permission, 'config.') ? 'orange' : (str_starts_with($p->permission, 'tracking.') ? 'blue' : 'secondary') }}-lt me-1 mb-1"

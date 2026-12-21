@@ -347,3 +347,8 @@ html[data-bs-sidebar^=folded] .navbar-vertical:not(:hover) .navbar-brand {
 .badge-notification { position: absolute; top: 2px; right: 0; font-size: .65rem; padding: .2em .45em; }
 .notif-toast { width: 340px; cursor: pointer; }
 .notif-toast .toast-header .badge { width: .5rem; height: .5rem; padding: 0; border-radius: 50%; }
+
+/* Real image thumbnail over the placeholder icon (the icon shows if the image can't load) */
+.attachment-thumb { position: relative; overflow: hidden; color: var(--tblr-secondary); }
+.attachment-thumb img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+a.attachment-thumb:hover { box-shadow: 0 0 0 2px var(--tblr-primary); }

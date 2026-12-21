@@ -20,12 +20,12 @@ class DashboardController extends Controller
         // No dashboard for this role (e.g. external Customer HO): go to the user's own home page
         if (! $this->context->can('dashboard.view')) {
             $home = $this->context->homeRoute();
-            abort_if($home === 'dashboard' || $home === 'login', 403);
+            abort_if($home === 'dashboard', 403);
 
             return redirect()->route($home);
         }
 
-        $trackSets = Trackset::getForDashboard($this->context->companyId());
+        $trackSets = Trackset::getForDashboard($this->context);
 
         // Default to the busiest track set, not the first one alphabetically
         $trackset = $trackSets->firstWhere('id', $request->integer('trackset_id'))
@@ -72,7 +72,7 @@ class DashboardController extends Controller
     {
         abort_unless($this->context->can('dashboard.view'), 403);
 
-        $step = TracksetDetail::findForCompany($this->context->companyId(), $request->integer('status'));
+        $step = TracksetDetail::findForDashboard($this->context, $request->integer('status'));
 
         return view('dashboard.list', [
             'step' => $step,

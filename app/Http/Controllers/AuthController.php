@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\AccessLog;
+use App\Support\AppContext;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -21,10 +22,24 @@ class AuthController extends Controller
     private const MAX_ATTEMPTS = 5;
     private const DECAY_SECONDS = 60;
 
-    public function showLogin()
+    public function showLogin(Request $request, AppContext $context)
     {
         if (Auth::check()) {
-            return redirect('/');
+            if ($context->check()) {
+                return redirect('/');
+            }
+
+            // Logged in, but deactivated / no company / role or company deleted since then:
+            // end the session here. Redirecting to / would bounce straight back (loop).
+            $userId = Auth::id();
+            Auth::logout();
+            $request->session()->invalidate();
+            $request->session()->regenerateToken();
+            AccessLog::record($request, 'logout.no_access', 403, $userId);
+
+            return redirect()->route('login')->withErrors([
+                'username' => 'Sesi berakhir: akun tidak aktif atau tidak punya akses ke perusahaan mana pun.',
+            ]);
         }
 
         return view('auth.login');

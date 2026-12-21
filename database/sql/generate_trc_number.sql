@@ -8,7 +8,7 @@
 DROP FUNCTION IF EXISTS public.generate_trc_number(int8, varchar, date);
 DROP FUNCTION IF EXISTS public.generate_trc_number(int8, varchar);
 
-CREATE OR REPLACE FUNCTION public.generate_trc_number(p_company_id bigint, p_branch_id bigint, p_source character varying DEFAULT 'ARS'::character varying, p_date date DEFAULT NULL)
+CREATE OR REPLACE FUNCTION public.generate_trc_number(p_company_id bigint, p_branch_id bigint, p_date date DEFAULT NULL)
  RETURNS character varying
  LANGUAGE plpgsql
 AS $function$

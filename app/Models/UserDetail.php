@@ -17,7 +17,7 @@ class UserDetail extends Pivot
 
     public $incrementing = true;
 
-    protected $fillable = ['user_id', 'company_id', 'role_id'];
+    protected $fillable = ['user_id', 'company_id', 'branch_id', 'role_id'];
 
     public function user(): BelongsTo
     {
@@ -32,5 +32,11 @@ class UserDetail extends Pivot
     public function role(): BelongsTo
     {
         return $this->belongsTo(Role::class);
+    }
+
+    /** The branch the user works at in this company (nullable). */
+    public function branch(): BelongsTo
+    {
+        return $this->belongsTo(Branch::class);
     }
 }

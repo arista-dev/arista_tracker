@@ -14,6 +14,7 @@
     $saved = fn(string $field) => match (true) {
         $field === 'est_finish_date' => $edit?->est_finish_date?->format('Y-m-d'),
         $field === 'company_id' => $edit?->branch?->company_id,   // company of the branch, not the tracking's
+        $field === 'branch_id' => $edit?->ars_branch_id,           // form field branch_id = trackings.ars_branch_id
         in_array($field, ['brand_id', 'unit_type_id', 'color_id'], true) => $ids[$field] ?? null,
         default => $edit?->{$field},
     };
@@ -90,11 +91,14 @@
                                 <option value="{{ $co['id'] }}">{{ $co['code'] }} &middot; {{ $co['name'] }}</option>
                             @endforeach
                         </select>{!! $keep('company_id') !!}
+                        @if (empty($branchCompanies))
+                            <small class="form-hint text-warning">Belum ada perusahaan internal yang terhubung dengan perusahaan ini (Configuration &rsaquo; Master Company).</small>
+                        @endif
                     </div>
                     <div class="col-md-6 mb-3">
                         <label class="form-label required">Branch</label>
                         <select name="branch_id" class="form-select" required disabled data-branch-select
-                            data-old="{{ $val('branch_id') }}"
+                            data-old="{{ old('branch_id', $saved('branch_id')) }}"
                             @if ($lock('branch_id')) data-locked="1" @endif>
                             <option value="">-- Pilih company dulu --</option>
                         </select>{!! $keep('branch_id') !!}

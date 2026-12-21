@@ -14,6 +14,9 @@ class DatabaseSeeder extends Seeder
      */
     public function run(): void
     {
+        // migrate:fresh drops save_tracking / update_tracking: put the database functions back
+        \App\Support\DatabaseFunctions::installAll();
+
         $this->call([
             MasterDataSeeder::class,
             MenuSeeder::class,

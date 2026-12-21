@@ -23,7 +23,7 @@ class Tracking extends Model
 
     protected $fillable = [
         'company_id',
-        'branch_id',
+        'ars_branch_id',
         'trackset_id',
         'current_detail_id',
         'trc_number',
@@ -84,9 +84,10 @@ class Tracking extends Model
         return $this->belongsTo(Company::class);
     }
 
+    /** The (internal) branch doing the work: trackings.ars_branch_id. */
     public function branch(): BelongsTo
     {
-        return $this->belongsTo(Branch::class);
+        return $this->belongsTo(Branch::class, 'ars_branch_id');
     }
 
     public function trackset(): BelongsTo
@@ -170,6 +171,24 @@ class Tracking extends Model
             ->last();
     }
 
+    /**
+     * The step to do next, or null when finished. Normally the step after the current one;
+     * after a reject back to the step the tracking is on (a reject to the first step) it is
+     * that same step again. Same logic as save_tracking().
+     */
+    public function nextStep(): ?TracksetDetail
+    {
+        if ($this->finished_at) {
+            return null;
+        }
+        $rejection = $this->openRejection();
+        if ($rejection && $rejection->step?->reject_to_detail_id === $this->current_detail_id) {
+            return $this->currentDetail;
+        }
+
+        return $this->currentDetail?->next();
+    }
+
     public function isAwaitingRevision(): bool
     {
         return $this->openRejection() !== null;
@@ -195,18 +214,50 @@ class Tracking extends Model
      * Access rule: trackings of one company; without all-access only the ones
      * assigned to or created by the user. Every tracking query must use this.
      */
-    public function scopeVisibleTo(Builder $query, int $userId, int $companyId, bool $allAccess): Builder
+    /**
+     * Trackings this user may see in the selected company. Mirrors tracking_can_access()
+     * in database/sql/tracking_access.sql (keep both the same).
+     *
+     * $scope: one row of tracking_scope(user, company): company_id, user_type,
+     *         access_level (own | branch | company), branch_ids (int[]). Null = no membership.
+     */
+    public function scopeVisibleTo(Builder $query, int $userId, ?array $scope): Builder
     {
-        $query->where('trackings.company_id', $companyId);
-
-        if (!$allAccess) {
-            $query->where(function (Builder $q) use ($userId) {
-                $q->where('trackings.assigned_to', $userId)
-                    ->orWhere('trackings.created_by', $userId);
-            });
+        if (! $scope) {
+            return $query->whereRaw('false');
         }
 
-        return $query;
+        $companyId = (int) $scope['company_id'];
+        $level = $scope['access_level'];
+        $mine = function (Builder $q) use ($userId) {
+            $q->where('trackings.assigned_to', $userId)->orWhere('trackings.created_by', $userId);
+        };
+
+        if ($scope['user_type'] === User::TYPE_EXTERNAL) {
+            // External: trackings of their own company (the track set's company)
+            return $query->where('trackings.company_id', $companyId)
+                ->when($level === Role::ACCESS_OWN, fn ($q) => $q->where($mine));
+        }
+
+        $branchIds = array_map('intval', $scope['branch_ids'] ?? []);
+
+        return $query->where(function (Builder $q) use ($level, $branchIds, $companyId, $mine) {
+            // Branch / company level: trackings at the branches they reach
+            if ($level !== Role::ACCESS_OWN && $branchIds) {
+                $q->orWhereIn('trackings.ars_branch_id', $branchIds);
+            }
+            // Always: assigned to / created by me, inside this company
+            $q->orWhere(function (Builder $w) use ($mine, $companyId) {
+                $w->where($mine)->where(function (Builder $c) use ($companyId) {
+                    $c->where('trackings.company_id', $companyId)
+                        ->orWhereIn('trackings.ars_branch_id', fn ($b) => $b->select('id')->from('branches')->where('company_id', $companyId));
+                });
+            });
+            // Old trackings without a branch: company level only
+            if ($level === Role::ACCESS_COMPANY) {
+                $q->orWhere(fn (Builder $w) => $w->whereNull('trackings.ars_branch_id')->where('trackings.company_id', $companyId));
+            }
+        });
     }
 
     /** Currently pending: the latest pending/unpending event is "pending". */
@@ -266,11 +317,7 @@ class Tracking extends Model
     /** Trackings the current user may see in the current company. */
     public static function visibleFor(AppContext $context): Builder
     {
-        return static::query()->visibleTo(
-            $context->user()?->id ?? 0,
-            $context->companyId() ?? 0,
-            $context->can('tracking.all_access'),
-        );
+        return static::query()->visibleTo($context->user()?->id ?? 0, $context->trackingScope());
     }
 
     /**
@@ -432,9 +479,12 @@ class Tracking extends Model
         int $userId,
         ?string $notes = null,
         ?int $targetStepId = null,
-        ?UploadedFile $file = null
+        ?UploadedFile $file = null,
+        ?int $actingCompanyId = null
     ): self {
-        $data = ['action' => $action, 'notes' => $notes, 'target_step_id' => $targetStepId];
+        // acting_company_id: the navbar company, so its role is the one checked (same as the page)
+        $data = ['action' => $action, 'notes' => $notes, 'target_step_id' => $targetStepId,
+            'acting_company_id' => $actingCompanyId];
 
         $stored = $file ? TrackingAttachment::storeFile($this, $file) : null;
         if ($stored) {
@@ -559,7 +609,12 @@ class Tracking extends Model
         // Not the person who did it, only active users, and only those who can open the tracking
         $recipients = $recipients->filter()->unique('id')
             ->reject(fn (User $u) => $u->id === $event->created_by)
-            ->filter(fn (User $u) => $this->canBeOpenedBy($u))
+            ->filter(function (User $u) {
+                // Remember where they can open it: opening the notification switches to that company
+                $u->notify_company_id = $this->accessFor($u);
+
+                return $u->notify_company_id !== null;
+            })
             ->values();
 
         return compact('kind', 'title', 'body', 'icon', 'color', 'recipients');
@@ -574,16 +629,21 @@ class Tracking extends Model
             ->first();
     }
 
-    /** Users of this tracking's company whose role may do $step (none listed = just the assignee). */
+    /**
+     * Users whose role may do $step (none listed = just the assignee), from both companies of
+     * the tracking: the branch's company (internal staff) and the track set's (external party).
+     * Who of them may actually see the tracking is checked afterwards (accessFor).
+     */
     private function actorsOf(TracksetDetail $step): \Illuminate\Support\Collection
     {
         $roles = $step->allowed_roles ?? [];
         if ($roles === []) {
             return $this->usersByIds([$this->assigned_to]);
         }
+        $companies = array_values(array_filter([$this->company_id, $this->branch?->company_id]));
 
         return User::where('is_active', true)
-            ->whereHas('details', fn ($q) => $q->where('company_id', $this->company_id)->whereIn('role_id', $roles))
+            ->whereHas('details', fn ($q) => $q->whereIn('company_id', $companies)->whereIn('role_id', $roles))
             ->get();
     }
 
@@ -612,22 +672,19 @@ class Tracking extends Model
         return $ids ? User::where('is_active', true)->whereIn('id', $ids)->get() : collect();
     }
 
-    /** Same rule as the pages: tracking.view in this company, plus all_access or assigned/created. */
-    private function canBeOpenedBy(User $user): bool
+    /**
+     * The company in which $user may open this tracking (the database rule, tracking_can_access),
+     * or null. Their role there must also have tracking.view.
+     */
+    public function accessFor(User $user): ?int
     {
-        $membership = UserDetail::where('user_id', $user->id)
-            ->where('company_id', $this->company_id)
-            ->with('role.permissions')
-            ->first();
-        $permissions = $membership?->role?->permissions->pluck('permission')->all() ?? [];
-
-        if (! in_array('tracking.view', $permissions, true)) {
-            return false;
+        $row = DB::selectOne('SELECT * FROM public.tracking_can_access(?, ?)', [$user->id, $this->id]);
+        if (! $row || ! $row->allowed) {
+            return null;
         }
+        $canView = RolePermission::where('role_id', $row->role_id)->where('permission', 'tracking.view')->exists();
 
-        return in_array('tracking.all_access', $permissions, true)
-            || $this->assigned_to === $user->id
-            || $this->created_by === $user->id;
+        return $canView ? (int) $row->company_id : null;
     }
 
     /** Soft delete, remembering who did it. */

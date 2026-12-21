@@ -5,15 +5,18 @@
 --
 --   p_tracking_id = 0   insert. p_data holds the tracking fields, plus
 --                         company_id  the internal company doing the work (companies.company_type = 'internal')
---                         branch_id   a branch of that company (required)
+--                         branch_id   a branch of that company (required), stored in trackings.ars_branch_id
 --                       The TRC number is built from that company + branch. The tracking itself
 --                       belongs to the track set's company (trackings.company_id).
 --                         attachment  {disk, path, original_name, mime, size}: required when the first
 --                                     step has requires_attachment; stored on the first history row
---   p_tracking_id > 0   status change. p_data:
+--   p_tracking_id > 0   status change, only for users who may see the tracking
+--                       (tracking_can_access, see tracking_access.sql). p_data:
 --       action           advance | skip | approve | reject | reverse | pending | unpending
 --       notes            required for reject and reverse
 --       target_step_id   reverse only: earlier step to go back to
+--       acting_company_id  the company the user works in (app: navbar company); its role counts
+--                        first. Integrations may leave it out (branch company first).
 --       attachment       optional {disk, path, original_name, mime, size}; the file itself is
 --                        stored by the application before this call
 --     p_trackset_id may be 0; when given it must be the tracking's track set.
@@ -46,6 +49,8 @@ DECLARE
     v_file jsonb;
     v_branch_id bigint;
     v_branch_company_id bigint;
+    v_allowed boolean;
+    v_redo boolean;                              -- rejected back to the step it is on (first step)
 BEGIN
 
     IF COALESCE(p_tracking_id, 0) = 0 THEN
@@ -93,6 +98,10 @@ BEGIN
         IF NOT EXISTS (SELECT 1 FROM public.branches WHERE id = v_branch_id AND company_id = v_branch_company_id) THEN
             RAISE EXCEPTION 'Branch not found in the selected company.' USING HINT = 'branch_id';
         END IF;
+        -- A partner's track set: only internal companies linked to that partner (company_details)
+        IF NOT public.company_can_work_for(v_branch_company_id, v_trackset.company_id) THEN
+            RAISE EXCEPTION 'This company is not linked to the track set''s company.' USING HINT = 'company_id';
+        END IF;
 
         -- First step needs a document (e.g. supplier uploads the invoice when creating)
         IF v_first.requires_attachment AND jsonb_typeof(p_data->'attachment') IS DISTINCT FROM 'object' THEN
@@ -102,7 +111,7 @@ BEGIN
         INSERT INTO public.trackings (
             uuid,
             company_id,
-            branch_id,
+            ars_branch_id,
             trackset_id,
             current_detail_id,
             trc_number,
@@ -210,13 +219,35 @@ BEGIN
     -- Current step (may be a step deleted from the track set later)
     SELECT * INTO v_current FROM public.trackset_details WHERE id = v_tracking.current_detail_id;
 
-    -- The user's role in the tracking's company
-    SELECT ud.role_id
-    INTO v_role_id
-    FROM public.users_detail ud
-    WHERE ud.user_id = p_user_id
-      AND ud.company_id = v_tracking.company_id
-      AND ud.deleted_at IS NULL;
+    -- Access + the role that counts (the membership that grants access: branch company first)
+    SELECT a.allowed, a.role_id
+    INTO v_allowed, v_role_id
+    FROM public.tracking_can_access(p_user_id, v_tracking.id, NULLIF(p_data->>'acting_company_id', '')::BIGINT) a;
+
+    IF NOT COALESCE(v_allowed, false) THEN
+        RAISE EXCEPTION 'Tracking ID % not found.', p_tracking_id;
+    END IF;
+
+    -- Rejected back to the step it is on (a reject to the first step): that step is redone
+    SELECT COALESCE((
+        SELECT ap.reject_to_detail_id = v_tracking.current_detail_id
+        FROM public.tracking_details td
+        JOIN public.trackset_details ap ON ap.id = td.trackset_detail_id
+        WHERE td.tracking_id = v_tracking.id
+          AND td.action NOT IN ('pending', 'unpending')
+          AND td.deleted_at IS NULL
+        ORDER BY td.created_at DESC, td.id DESC
+        LIMIT 1
+    ) AND (
+        SELECT td.action = 'reject'
+        FROM public.tracking_details td
+        WHERE td.tracking_id = v_tracking.id
+          AND td.action NOT IN ('pending', 'unpending')
+          AND td.deleted_at IS NULL
+        ORDER BY td.created_at DESC, td.id DESC
+        LIMIT 1
+    ), false)
+    INTO v_redo;
 
     -- Pending = the latest pending/unpending event is "pending"
     SELECT COALESCE((
@@ -238,16 +269,20 @@ BEGIN
             RAISE EXCEPTION 'Unlock the pending status first.' USING HINT = 'action';
         END IF;
 
-        SELECT *
-        INTO v_next
-        FROM public.trackset_details
-        WHERE trackset_id = v_tracking.trackset_id
-          AND deleted_at IS NULL
-          AND sequence > v_current.sequence
-        ORDER BY sequence ASC, id ASC
-        LIMIT 1;
+        IF v_redo THEN
+            v_next := v_current;                 -- do the rejected step again
+        ELSE
+            SELECT *
+            INTO v_next
+            FROM public.trackset_details
+            WHERE trackset_id = v_tracking.trackset_id
+              AND deleted_at IS NULL
+              AND sequence > v_current.sequence
+            ORDER BY sequence ASC, id ASC
+            LIMIT 1;
+        END IF;
 
-        IF NOT FOUND THEN
+        IF v_next.id IS NULL THEN
             RAISE EXCEPTION 'There is no next step.' USING HINT = 'action';
         END IF;
 
@@ -292,7 +327,8 @@ BEGIN
                 RAISE EXCEPTION 'A reason is required to reject.' USING HINT = 'notes';
             END IF;
 
-            -- Go back so that the reject target becomes the next step again
+            -- Go back so that the reject target becomes the next step again. When the target
+            -- is the first step (nothing before it), stay ON it: it is redone (see v_redo).
             SELECT * INTO v_target FROM public.trackset_details
             WHERE id = v_next.reject_to_detail_id AND deleted_at IS NULL;
 
@@ -305,13 +341,13 @@ BEGIN
             ORDER BY sequence DESC, id DESC
             LIMIT 1;
 
-            IF v_target.id IS NULL OR v_back.id IS NULL THEN
+            IF v_target.id IS NULL THEN
                 RAISE EXCEPTION '"%" has no valid reject target.', v_next.action USING HINT = 'action';
             END IF;
 
             v_step := v_next;   -- recorded on the approval step that said no
             UPDATE public.trackings
-            SET current_detail_id = v_back.id,
+            SET current_detail_id = COALESCE(v_back.id, v_target.id),
                 finished_at = NULL,
                 updated_by = p_user_id,
                 updated_at = NOW()

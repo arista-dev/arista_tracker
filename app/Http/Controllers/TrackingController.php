@@ -26,11 +26,13 @@ class TrackingController extends Controller
 
         return view('tracking.index', [
             'trackings' => Tracking::getListTracking($this->context, $request->only(['search', 'trackset_id', 'status'])),
-            'trackSets' => Trackset::getByCompanyId($this->context->companyId()),
+            'trackSets' => Trackset::getByCompanyId($this->context->companyId()),       // Add New: own company's
+            'filterTrackSets' => Trackset::getVisibleFor($this->context),              // filter: everything visible
             'canCreate' => $canCreate,
             'canDelete' => $this->context->can('tracking.delete'),
             'masterUnits' => $canCreate ? Brand::getUnitTree() : [],
-            'branchCompanies' => $canCreate ? Company::getBranchTree() : [],
+            // A partner's track sets: only the internal companies linked to that partner
+            'branchCompanies' => $canCreate ? Company::getBranchTree($this->context->companyId()) : [],
         ]);
     }
 
@@ -40,7 +42,7 @@ class TrackingController extends Controller
 
         $tracking = Tracking::getDetail($this->context, $uuid);
         $steps = $tracking->trackset->details;
-        $nextStep = $tracking->finished_at ? null : $tracking->currentDetail->next();
+        $nextStep = $tracking->nextStep();   // also handles a reject back to the step it is on
         $canUpdate = $this->context->can('tracking.update');
 
         return view('tracking.show', [
@@ -60,7 +62,7 @@ class TrackingController extends Controller
             // Edit modal
             'trackSets' => Trackset::getByCompanyId($this->context->companyId()),
             'masterUnits' => $canUpdate ? Brand::getUnitTree() : [],
-            'branchCompanies' => $canUpdate ? Company::getBranchTree() : [],
+            'branchCompanies' => $canUpdate ? Company::getBranchTree($tracking->company_id, $tracking->branch?->company_id) : [],
             'unitIds' => Brand::idsForNames($tracking->brand, $tracking->unit_type, $tracking->unit_color),
         ]);
     }
@@ -96,7 +98,7 @@ class TrackingController extends Controller
         $tracking = Tracking::findVisible($this->context, $uuid);
 
         // The track set is fixed once the tracking exists; update_tracking() never changes it
-        [, $data] = $this->validatedTracking($request);
+        [, $data] = $this->validatedTracking($request, $tracking);
         $tracking->updateTracking($this->context->user()->id, $data);
 
         return redirect()->route('tracking.show', $tracking->uuid)->with('success', 'Tracking diperbarui.');
@@ -120,6 +122,7 @@ class TrackingController extends Controller
             $data['notes'] ?? null,
             $data['target_step_id'] ?? null,
             $request->file('attachment'),
+            $this->context->companyId(),
         );
 
         return redirect()->route('tracking.show', $tracking->uuid)->with('success', 'Status updated.');
@@ -143,24 +146,41 @@ class TrackingController extends Controller
         return Tracking::findVisible($this->context, $uuid)->findAttachment($attachmentId)->download();
     }
 
+    /** Image attachment shown inline (thumbnail), same access check as the download. */
+    public function attachmentPreview(string $uuid, int $attachmentId)
+    {
+        abort_unless($this->context->can('tracking.view'), 403);
+
+        return Tracking::findVisible($this->context, $uuid)->findAttachment($attachmentId)->preview();
+    }
+
     /**
      * Validate the create/edit form and turn it into the p_data payload for
      * save_tracking(). Returns [Trackset, array $data].
      */
-    private function validatedTracking(Request $request): array
+    private function validatedTracking(Request $request, ?Tracking $existing = null): array
     {
         $data = $request->validate([
-            'trackset_id' => [
-                'required',
-                'integer',
-                Rule::exists('tracksets', 'id')
-                    ->where('company_id', $this->context->companyId())->where('is_active', true)->whereNull('deleted_at')
-            ],
+            // New: a track set of the selected company. Edit: the tracking's own (it may belong to
+            // another company, e.g. a supplier's track set handled at an internal branch)
+            'trackset_id' => $existing
+                ? ['required', 'integer', Rule::in([$existing->trackset_id])]
+                : [
+                    'required',
+                    'integer',
+                    Rule::exists('tracksets', 'id')
+                        ->where('company_id', $this->context->companyId())->where('is_active', true)->whereNull('deleted_at')
+                ],
             // Internal company + branch doing the work: part of the TRC number
+            // ...an internal company linked to the track set's company when that is a partner
             'company_id' => [
                 'required',
                 'integer',
-                Rule::exists('companies', 'id')->where('company_type', 'internal')->whereNull('deleted_at'),
+                Rule::in([
+                    ...array_column(Company::getBranchTree($existing?->company_id ?? $this->context->companyId()), 'id'),
+                    // an existing tracking keeps its company even if the link was deactivated later
+                    ...array_filter([$existing?->branch?->company_id]),
+                ]),
             ],
             'branch_id' => [
                 'required',
@@ -188,6 +208,8 @@ class TrackingController extends Controller
             'customer_address' => ['nullable', 'string', 'max:2000'],
             'customer_phone' => ['nullable', 'string', 'max:30'],
             'est_finish_date' => ['nullable', 'date'],
+        ], [
+            'company_id.in' => 'Perusahaan ini tidak terhubung (partner) dengan perusahaan track set.',
         ]);
 
         $trackset = Trackset::findOrFail($data['trackset_id']);

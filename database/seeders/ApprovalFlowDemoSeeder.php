@@ -4,6 +4,7 @@ namespace Database\Seeders;
 
 use App\Models\Branch;
 use App\Models\Company;
+use App\Models\CompanyDetail;
 use App\Models\Role;
 use App\Models\Tracking;
 use App\Models\TrackingDetail;
@@ -16,101 +17,128 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 
 /**
- * Demo of a track set with approval steps (company AEN):
- * Estimasi (from ADMS Bengkel) -> SA submits -> Customer HO approves / rejects -> ...
+ * Sample use cases (external partners, approval steps):
+ *
+ *  1. Tracking Tagihan Supplier   PT Kuda Liar (external, under AJL) -> AJL branch Depok
+ *     Supplier -> Arista Admin (approve / reject to step 1) -> Accounting -> Finance -> Completed
+ *  2. Tracking Penagihan Customer PT Grab (external, under AEN) -> AEN branch BSD
+ *     Estimasi (from ADMS) -> SA -> Customer Head Office (approve / reject to step 2) -> SA -> SA
+ *     -> Customer Head Office (approve / reject to step 4) -> Finance -> Completed
+ *
+ * The track sets belong to the external company; the work is done at an internal branch
+ * (trackings.ars_branch_id). Internal staff see it through their branch, the partner through
+ * its own company.
  *
  * Users (password SEED_USER_PASSWORD, default Arista@2026):
- *   SA01 Service Advisor, CSHO01 Customer HO (external), FIN01 Finance.
- * Runs once: skipped when the track set already exists.
+ *   KDL01 Supplier (PT Kuda Liar)           ADM01 Arista Admin  (AJL Depok)
+ *   ACC01 Accounting (AJL Depok)            FIN01 Finance       (AJL + AEN, head office)
+ *   SA01  Service Advisor (AEN BSD)         CSHO01 Customer Head Office (PT Grab)
+ *
+ * Runs once: skipped when PT Kuda Liar already exists.
  */
 class ApprovalFlowDemoSeeder extends Seeder
 {
-    private const TRACKSET = 'Perbaikan Kendaraan';
-
     public function run(): void
     {
-        $company = Company::where('code', 'AEN')->first();
-        if (! $company || Trackset::where('company_id', $company->id)->where('name', self::TRACKSET)->exists()) {
+        $aen = Company::where('code', 'AEN')->first();
+        $ajl = Company::where('code', 'AJL')->first();
+        if (! $aen || ! $ajl || Company::where('code', 'KDL')->exists()) {
             return;
         }
 
-        DB::transaction(function () use ($company) {
-            $admin = Role::where('name', 'Administrator')->first();
-            $sa = $this->role('Service Advisor', ['dashboard.view', 'tracking.view', 'tracking.create', 'tracking.update']);
-            // NOTE: external users have no visibility rule yet (assigned/created only), so the demo
-            // Customer HO and Finance roles see all trackings of the company. Replace this once
-            // external users are linked to branches.
-            $cs = $this->role('Customer HO', ['tracking.view', 'tracking.update', 'tracking.all_access']);
-            $fin = $this->role('Finance', ['dashboard.view', 'tracking.view', 'tracking.update', 'tracking.all_access']);
+        DB::transaction(function () use ($aen, $ajl) {
+            // --- partners (external) and the internal branches doing the work
+            $kdl = $this->company('KDL', 'PT Kuda Liar', $ajl);   // partner of AJL (company_details)
+            $grb = $this->company('GRB', 'PT Grab', $aen);        // partner of AEN
+            $depok = $this->branch($ajl, 'DPK', 'Cabang Depok', 'Jl. Margonda Raya No. 100, Depok');
+            $bsd = $this->branch($aen, 'BSD', 'Cabang BSD', 'Jl. Pahlawan Seribu, BSD City, Tangerang Selatan');
+            $ajlHo = Branch::where('company_id', $ajl->id)->where('is_ho', true)->first();
+            $aenHo = Branch::where('company_id', $aen->id)->where('is_ho', true)->first();
 
-            $saUser = $this->user('SA01', 'Sari Advisor', User::TYPE_INTERNAL, $company, $sa);
-            $this->user('CSHO01', 'Citra Customer HO', User::TYPE_EXTERNAL, $company, $cs);
-            $this->user('FIN01', 'Fajar Finance', User::TYPE_INTERNAL, $company, $fin);
+            // --- roles, as in the use-case picture
+            $view = ['dashboard.view', 'tracking.view', 'tracking.update'];
+            $supplier = $this->role('Supplier', Role::ACCESS_OWN, [...$view, 'tracking.create']);
+            $admin = $this->role('Arista Admin', Role::ACCESS_BRANCH, $view);
+            $accounting = $this->role('Accounting', Role::ACCESS_BRANCH, $view);
+            $finance = $this->role('Finance', Role::ACCESS_COMPANY, $view);
+            $sa = $this->role('Service Advisor', Role::ACCESS_BRANCH, [...$view, 'tracking.create']);
+            $cho = $this->role('Customer Head Office', Role::ACCESS_COMPANY, $view);
 
-            $trackset = Trackset::create(['company_id' => $company->id, 'name' => self::TRACKSET, 'is_active' => true]);
-            $internal = array_values(array_filter([$sa->id, $admin?->id]));
+            // --- users
+            $kdl01 = $this->user('KDL01', 'Kuda Liar Supplier', User::TYPE_EXTERNAL, [[$kdl, $supplier, null]]);
+            $adm01 = $this->user('ADM01', 'Arista Admin Depok', User::TYPE_INTERNAL, [[$ajl, $admin, $depok]]);
+            $this->user('ACC01', 'Accounting Depok', User::TYPE_INTERNAL, [[$ajl, $accounting, $depok]]);
+            $this->user('FIN01', 'Fajar Finance', User::TYPE_INTERNAL, [[$ajl, $finance, $ajlHo], [$aen, $finance, $aenHo]]);
+            $sa01 = $this->user('SA01', 'Sari Service Advisor', User::TYPE_INTERNAL, [[$aen, $sa, $bsd]]);
+            $this->user('CSHO01', 'Citra Customer HO', User::TYPE_EXTERNAL, [[$grb, $cho, null]]);
 
-            $step = fn (int $seq, string $name, string $type, array $roles = [], ?TracksetDetail $rejectTo = null, bool $file = false) =>
-                TracksetDetail::create([
-                    'trackset_id' => $trackset->id,
-                    'sequence' => $seq,
-                    'action' => $name,
-                    'step_type' => $type,
-                    'reject_to_detail_id' => $rejectTo?->id,
-                    'requires_attachment' => $file,
-                    'allowed_roles' => $roles,
-                    'created_by' => $saUser->id,
-                ]);
-
-            $s1 = $step(1, 'Estimasi Perbaikan', TracksetDetail::TYPE_SYSTEM);
-            $s2 = $step(2, 'Verifikasi Unit & Plan Pekerjaan', TracksetDetail::TYPE_TASK, $internal, null, true);
-            $step(3, 'Validasi Data', TracksetDetail::TYPE_APPROVAL, [$cs->id], $s2);
-            $s4 = $step(4, 'Start Pengerjaan', TracksetDetail::TYPE_TASK, $internal);
-            $step(5, 'Penagihan & Upload Dokumen', TracksetDetail::TYPE_TASK, $internal, null, true);
-            $step(6, 'Validasi Dokumen', TracksetDetail::TYPE_APPROVAL, [$cs->id], $s4);
-            $step(7, 'Pencairan & Bukti Transfer', TracksetDetail::TYPE_TASK, array_values(array_filter([$fin->id, $admin?->id])), null, true);
-            $step(8, 'Completed', TracksetDetail::TYPE_FINAL);
-
-            // One tracking as if it just came in from ADMS Bengkel
-            $tracking = Tracking::create([
-                'company_id' => $company->id,
-                'branch_id' => Branch::where('company_id', $company->id)->where('short_name', 'CKR')->value('id'),
-                'trackset_id' => $trackset->id,
-                'current_detail_id' => $s1->id,
-                'vin' => 'SEAL099001',
-                'engine_number' => 'TZ200XS099001',
-                'plate_number' => 'B 7701 KLM',
-                'reference_no' => 'ADMS-BKL-0001',
-                'brand' => 'BYD',
-                'unit_type' => 'Seal',
-                'unit_color' => null,
-                'customer_name' => 'PT Mitra Armada',
-                'customer_address' => 'Jl. Danau Sunter Utara, Jakarta Utara',
-                'assigned_to' => $saUser->id,
-                'created_by' => $saUser->id,
-                'updated_by' => $saUser->id,
+            // --- use case 1: Tracking Tagihan Supplier (PT Kuda Liar)
+            $uc1 = $this->trackset($kdl, 'Tracking Tagihan Supplier', $adm01, [
+                ['Start Penagihan & Upload Dokumen', 'task', [$supplier], null, true],
+                ['Validasi Dokumen', 'approval', [$admin], 1, false],
+                ['Proses Accounting', 'task', [$accounting], null, false],
+                ['Pencairan & Upload Bukti Transfer', 'task', [$finance], null, true],
+                ['Completed', 'final', [], null, false],
             ]);
-            TrackingDetail::create([
-                'tracking_id' => $tracking->id,
-                'trackset_detail_id' => $s1->id,
-                'action' => TrackingDetail::ACTION_ADVANCE,
-                'notes' => 'Estimasi perbaikan dari ADMS Bengkel.',
-                'created_by' => $saUser->id,
+
+            // --- use case 2: Tracking Penagihan Customer (PT Grab)
+            $uc2 = $this->trackset($grb, 'Tracking Penagihan Customer', $sa01, [
+                ['Input Estimasi Perbaikan Kendaraan', 'system', [$sa], null, false],
+                ['Proses Verifikasi Info Unit, Driver & Plan Pekerjaan', 'task', [$sa], null, true],
+                ['Validasi Data', 'approval', [$cho], 2, false],
+                ['Start Pengerjaan', 'task', [$sa], null, false],
+                ['Penagihan & Upload Dokumen', 'task', [$sa], null, true],
+                ['Validasi Dokumen', 'approval', [$cho], 4, false],
+                ['Pencairan & Upload Bukti Transfer', 'task', [$finance], null, true],
+                ['Completed', 'final', [], null, false],
             ]);
+
+            // --- one sample tracking each (UC1 has no document: create one in the app as KDL01
+            //     to try the upload; UC2 is what ADMS Bengkel would send)
+            $this->tracking($uc2, $bsd, $sa01, $sa01, 'ADMS', [
+                'vin' => 'LGXCE4CB0P0123456', 'engine_number' => 'TZ200XS0123456', 'plate_number' => 'B 1234 GRB',
+                'reference_no' => 'ADMS-BKL-2612-0001', 'brand' => 'BYD', 'unit_type' => 'Atto 3',
+                'customer_name' => 'PT Grab Teknologi Indonesia', 'customer_address' => 'Jl. Kuningan Barat, Jakarta Selatan',
+            ], 'Estimasi perbaikan dari ADMS Bengkel.');
+            $this->tracking($uc1, $depok, $kdl01, null, 'ARS', [
+                'vin' => 'KDL-INV-2612-001', 'engine_number' => '-', 'plate_number' => '-',
+                'reference_no' => 'INV/KDL/2612/001', 'brand' => 'BYD', 'unit_type' => 'Seal',
+                'customer_name' => 'PT Kuda Liar',
+            ], 'Tagihan supplier dibuat.');
         });
     }
 
-    private function role(string $name, array $permissions): Role
+    /** An external partner company with an HO branch, linked to the internal company $partnerOf. */
+    private function company(string $code, string $name, Company $partnerOf): Company
     {
-        $role = Role::firstOrCreate(['name' => $name]);
-        foreach ($permissions as $p) {
+        $company = Company::create(['code' => $code, 'name' => $name, 'company_type' => 'external']);
+        CompanyDetail::create(['company_id' => $partnerOf->id, 'partner_company_id' => $company->id, 'is_active' => true]);
+        Branch::create(['company_id' => $company->id, 'short_name' => 'HO', 'branch_name' => 'Head Office',
+            'address' => null, 'is_ho' => true, 'branch_type' => Branch::TYPE_EXTERNAL]);
+
+        return $company;
+    }
+
+    private function branch(Company $company, string $short, string $name, string $address): Branch
+    {
+        return Branch::firstOrCreate(['company_id' => $company->id, 'short_name' => $short], [
+            'branch_name' => $name, 'address' => $address, 'is_ho' => false, 'branch_type' => Branch::TYPE_INTERNAL,
+        ]);
+    }
+
+    private function role(string $name, string $access, array $permissions): Role
+    {
+        $role = Role::firstOrCreate(['name' => $name], ['tracking_access' => $access]);
+        $role->forceFill(['tracking_access' => $access])->save();
+        foreach (array_unique($permissions) as $p) {
             $role->permissions()->firstOrCreate(['permission' => $p]);
         }
 
         return $role;
     }
 
-    private function user(string $username, string $name, string $type, Company $company, Role $role): User
+    /** @param array<int, array{0: Company, 1: Role, 2: ?Branch}> $memberships */
+    private function user(string $username, string $name, string $type, array $memberships): User
     {
         $user = User::firstOrCreate(['username' => $username], [
             'name' => $name,
@@ -119,8 +147,62 @@ class ApprovalFlowDemoSeeder extends Seeder
             'user_type' => $type,
             'is_active' => true,
         ]);
-        UserDetail::firstOrCreate(['user_id' => $user->id, 'company_id' => $company->id], ['role_id' => $role->id]);
+        foreach ($memberships as [$company, $role, $branch]) {
+            UserDetail::firstOrCreate(['user_id' => $user->id, 'company_id' => $company->id], [
+                'role_id' => $role->id,
+                'branch_id' => $branch?->id,
+            ]);
+        }
 
         return $user;
+    }
+
+    /** @param array<int, array{0: string, 1: string, 2: Role[], 3: ?int, 4: bool}> $steps  [name, type, roles, rejectToSequence, requiresAttachment] */
+    private function trackset(Company $company, string $name, User $creator, array $steps): Trackset
+    {
+        $trackset = Trackset::create(['company_id' => $company->id, 'name' => $name, 'is_active' => true]);
+        $bySequence = [];
+        foreach ($steps as $i => [$action, $type, $roles, $rejectTo, $file]) {
+            $bySequence[$i + 1] = TracksetDetail::create([
+                'trackset_id' => $trackset->id,
+                'sequence' => $i + 1,
+                'action' => $action,
+                'step_type' => $type,
+                'reject_to_detail_id' => $rejectTo ? $bySequence[$rejectTo]->id : null,
+                'requires_attachment' => $file,
+                'allowed_roles' => array_map(fn (Role $r) => $r->id, $roles),
+                'created_by' => $creator->id,
+            ]);
+        }
+
+        return $trackset;
+    }
+
+    /** A tracking on the first step, numbered like save_tracking() does (company + branch). */
+    private function tracking(Trackset $trackset, Branch $branch, User $creator, ?User $assignee, string $source, array $data, string $note): void
+    {
+        $first = $trackset->details()->first();
+        $hasGenerator = DB::selectOne("SELECT to_regprocedure('public.generate_trc_number(bigint,bigint,character varying,date)') IS NOT NULL AS ok")->ok;
+        $trc = $hasGenerator
+            ? DB::selectOne('SELECT public.generate_trc_number(?, ?, ?) AS n', [$branch->company_id, $branch->id, $source])->n
+            : null;   // the trackings trigger numbers it
+
+        $tracking = Tracking::create($data + [
+            'company_id' => $trackset->company_id,
+            'ars_branch_id' => $branch->id,
+            'trackset_id' => $trackset->id,
+            'current_detail_id' => $first->id,
+            'trc_number' => $trc,
+            'assigned_to' => $assignee?->id,
+            'created_by' => $creator->id,
+            'updated_by' => $creator->id,
+        ]);
+        TrackingDetail::create([
+            'tracking_id' => $tracking->id,
+            'trackset_detail_id' => $first->id,
+            'action' => TrackingDetail::ACTION_ADVANCE,
+            'notes' => $note,
+            'created_by' => $creator->id,
+        ]);
     }
 }

@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\AuthController;
+use App\Http\Controllers\CompanyController;
 use App\Http\Controllers\ConfigurationController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\NotificationController;
@@ -26,6 +27,7 @@ Route::get('/viewer', [UiController::class, 'viewer'])->name('viewer.index');
 Route::get('/viewer/detail', [UiController::class, 'viewerShow'])->name('viewer.show');
 
 Route::middleware(EnsureUserContext::class)->group(function () {
+    Route::view('/no-access', 'errors.no-access')->name('no-access');   // logged in, but the role opens no page
     Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
     Route::get('/dashboard/list', [DashboardController::class, 'list'])->name('dashboard.list');
     Route::post('/switch-company', [DashboardController::class, 'switchCompany'])->name('switch_company');
@@ -43,8 +45,23 @@ Route::middleware(EnsureUserContext::class)->group(function () {
     Route::delete('/tracking/{uuid}', [TrackingController::class, 'destroy'])->whereUuid('uuid')->name('tracking.destroy');
     Route::get('/tracking/{uuid}/attachments/{attachment}', [TrackingController::class, 'attachment'])
         ->whereUuid('uuid')->whereNumber('attachment')->name('tracking.attachment');
+    Route::get('/tracking/{uuid}/attachments/{attachment}/preview', [TrackingController::class, 'attachmentPreview'])
+        ->whereUuid('uuid')->whereNumber('attachment')->name('tracking.attachment.preview');
 
     Route::get('/configuration/user', [ConfigurationController::class, 'users'])->name('configuration.user');
+    Route::get('/configuration/user/create', [ConfigurationController::class, 'userCreate'])->name('configuration.user.create');
+    Route::post('/configuration/user', [ConfigurationController::class, 'userStore'])->name('configuration.user.store');
+    Route::get('/configuration/user/{id}/edit', [ConfigurationController::class, 'userEdit'])->whereNumber('id')->name('configuration.user.edit');
+    Route::put('/configuration/user/{id}', [ConfigurationController::class, 'userUpdate'])->whereNumber('id')->name('configuration.user.update');
+    Route::post('/configuration/user/{id}/toggle', [ConfigurationController::class, 'userToggle'])->whereNumber('id')->name('configuration.user.toggle');
+    Route::get('/configuration/company', [CompanyController::class, 'index'])->name('configuration.company');
+    Route::get('/configuration/company/create', [CompanyController::class, 'create'])->name('configuration.company.create');
+    Route::post('/configuration/company', [CompanyController::class, 'store'])->name('configuration.company.store');
+    Route::get('/configuration/company/{id}/edit', [CompanyController::class, 'edit'])->whereNumber('id')->name('configuration.company.edit');
+    Route::put('/configuration/company/{id}', [CompanyController::class, 'update'])->whereNumber('id')->name('configuration.company.update');
+    Route::post('/configuration/company/{id}/links', [CompanyController::class, 'linkStore'])->whereNumber('id')->name('configuration.company.link.store');
+    Route::post('/configuration/company/{id}/links/{linkId}/toggle', [CompanyController::class, 'linkToggle'])->whereNumber(['id', 'linkId'])->name('configuration.company.link.toggle');
+    Route::delete('/configuration/company/{id}/links/{linkId}', [CompanyController::class, 'linkDestroy'])->whereNumber(['id', 'linkId'])->name('configuration.company.link.destroy');
     Route::get('/configuration/role', [ConfigurationController::class, 'roles'])->name('configuration.role');
     Route::get('/configuration/trackset', [ConfigurationController::class, 'trackSets'])->name('configuration.trackset');
     Route::get('/configuration/trackset/{id}', [ConfigurationController::class, 'trackSetShow'])->whereNumber('id')->name('configuration.trackset.show');

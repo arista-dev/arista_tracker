@@ -30,36 +30,36 @@
                         <div class="input-icon">
                             <span class="input-icon-addon"><i class="ti ti-user"></i></span>
                             <input type="text" id="username" name="username" value="{{ old('username') }}"
-                                @class(['form-control', 'is-invalid' => $errors->has('username')]) placeholder="Username"
-                                autocomplete="username" required autofocus>
+                                @class(['form-control', 'is-invalid' => $errors->has('username')]) placeholder="Username" autocomplete="username" required
+                                autofocus>
                         </div>
                     </div>
                     <div class="mb-2">
                         <label class="form-label" for="password">Password</label>
                         <div class="input-group input-group-flat">
-                            <input type="password" id="password" name="password"
-                                @class(['form-control', 'is-invalid' => $errors->has('password')])
+                            <input type="password" id="password" name="password" @class(['form-control', 'is-invalid' => $errors->has('password')])
                                 placeholder="Password" autocomplete="current-password" required>
                             <span class="input-group-text">
-                                <a href="#" class="link-secondary" data-toggle-password="#password" title="Show password"
-                                    data-bs-toggle="tooltip"><i class="ti ti-eye"></i></a>
+                                <a href="#" class="link-secondary" data-toggle-password="#password"
+                                    title="Show password" data-bs-toggle="tooltip"><i class="ti ti-eye"></i></a>
                             </span>
                         </div>
                     </div>
                     <div class="form-footer">
-                        <button type="submit" class="btn btn-primary w-100"><i class="ti ti-login-2 me-2"></i>Login</button>
+                        <button type="submit" class="btn btn-primary w-100"><i
+                                class="ti ti-login-2 me-2"></i>Login</button>
                     </div>
                 </form>
             </div>
-            <div class="hr-text">atau</div>
+            {{-- <div class="hr-text">atau</div>
             <div class="card-body">
                 <a href="{{ route('viewer.index') }}" class="btn btn-outline-secondary w-100">
                     <i class="ti ti-eye me-2"></i>Viewer Mode (cek status by VIN)
                 </a>
-            </div>
+            </div> --}}
         </div>
-        <div class="text-center text-secondary mt-3">
+        {{-- <div class="text-center text-secondary mt-3">
             Perusahaan dipilih otomatis setelah login dan bisa diganti dari menu atas.
-        </div>
+        </div> --}}
     </div>
 @endsection

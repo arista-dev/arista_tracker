@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Models\UserDetail;
 use Illuminate\Container\Attributes\Scoped;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Database\Eloquent\Collection;
 
 /**
@@ -27,6 +28,11 @@ class AppContext
     private Collection $memberships;
 
     private ?UserDetail $membership = null;
+
+    /** tracking_scope() row for the current company, loaded once per request. */
+    private ?array $trackingScope = null;
+
+    private bool $trackingScopeLoaded = false;
 
     public function user(): ?User
     {
@@ -72,8 +78,33 @@ class AppContext
     }
 
     /**
-     * Trackings this user may see in the current company.
-     * Users without "tracking.all_access" only see trackings assigned to or created by them.
+     * What the user reaches in the current company, from the database rule
+     * (tracking_scope in database/sql/tracking_access.sql):
+     *   company_id, user_type, role_id, access_level (own | branch | company), branch_id, branch_ids.
+     * Null without a membership.
+     */
+    public function trackingScope(): ?array
+    {
+        if (! $this->trackingScopeLoaded) {
+            $this->trackingScopeLoaded = true;
+            $user = $this->user();
+            $companyId = $this->companyId();
+            $row = ($user && $companyId)
+                ? DB::selectOne('SELECT * FROM public.tracking_scope(?, ?)', [$user->id, $companyId])
+                : null;
+            if ($row) {
+                $ids = trim((string) $row->branch_ids, '{}');
+                $this->trackingScope = (array) $row;
+                $this->trackingScope['branch_ids'] = $ids === '' ? [] : array_map('intval', explode(',', $ids));
+            }
+        }
+
+        return $this->trackingScope;
+    }
+
+    /**
+     * Trackings this user may see in the current company: by their role's tracking_access
+     * (own / branch / company) and their branch; see Tracking::scopeVisibleTo.
      */
     public function trackings(): Builder
     {
@@ -81,18 +112,29 @@ class AppContext
     }
 
     /** Where to land after login or company switch. */
+    /**
+     * Where a logged-in user lands: dashboard, else tracking, else the first menu item they may
+     * open (e.g. Master User for a role with config.* only), else the "no access" page.
+     * Never 'login': /login sends logged-in users to / again, which would loop.
+     */
     public function homeRoute(): string
     {
         if ($this->can('dashboard.view')) {
             return 'dashboard';
         }
+        if ($this->can('tracking.view')) {
+            return 'tracking.index';
+        }
+        $permissions = $this->membership()?->role?->permissions->pluck('permission')->all() ?? [];
 
-        return $this->can('tracking.view') ? 'tracking.index' : 'login';
+        return Menu::firstRouteForUser($permissions, $this->companyId()) ?? 'no-access';
     }
 
     /** Switch to another company the user belongs to. */
     public function switchCompany(int $companyId): bool
     {
+        $this->trackingScope = null;
+        $this->trackingScopeLoaded = false;
         $target = $this->memberships()->firstWhere('company_id', $companyId);
         if (! $target) {
             return false;
