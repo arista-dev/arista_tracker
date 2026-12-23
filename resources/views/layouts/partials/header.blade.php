@@ -41,13 +41,14 @@
             @php $notif = $notifications ?? ['unread' => 0, 'items' => []]; @endphp
             <div class="nav-item dropdown" data-notif-bell data-poll-url="{{ route('notifications.poll') }}"
                 data-poll-interval="30000">
-                <a href="#" class="nav-link px-2 position-relative" data-bs-toggle="dropdown" data-bs-auto-close="outside"
-                    aria-label="Notifikasi" title="Notifikasi">
+                <a href="#" class="nav-link px-2 position-relative" data-bs-toggle="dropdown"
+                    data-bs-auto-close="outside" aria-label="Notifikasi" title="Notifikasi">
                     <i class="ti ti-bell fs-2"></i>
                     <span class="badge bg-red text-red-fg badge-notification badge-pill" data-notif-count
                         @if ($notif['unread'] === 0) hidden @endif>{{ $notif['unread'] > 99 ? '99+' : $notif['unread'] }}</span>
                 </a>
-                <div class="dropdown-menu dropdown-menu-end dropdown-menu-arrow dropdown-menu-card notif-menu" data-notif-menu>
+                <div class="dropdown-menu dropdown-menu-end dropdown-menu-arrow dropdown-menu-card notif-menu"
+                    data-notif-menu>
                     @include('notifications._menu', ['notif' => $notif])
                 </div>
             </div>
@@ -71,8 +72,8 @@
                 </a>
                 <div class="dropdown-menu dropdown-menu-end dropdown-menu-arrow">
                     <span class="dropdown-header">{{ $user['role_name'] }} &middot; {{ $user['branch_name'] }}</span>
-                    <a href="#" class="dropdown-item"><i class="ti ti-user me-2"></i>Profile</a>
-                    <a href="#" class="dropdown-item"><i class="ti ti-key me-2"></i>Change password</a>
+                    {{-- <a href="#" class="dropdown-item"><i class="ti ti-user me-2"></i>Profile</a> --}}
+                    {{-- <a href="#" class="dropdown-item"><i class="ti ti-key me-2"></i>Change password</a> --}}
                     <div class="dropdown-divider"></div>
                     <form method="post" action="{{ route('logout') }}" data-no-loading>
                         @csrf

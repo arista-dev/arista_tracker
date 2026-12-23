@@ -8,25 +8,24 @@
             <div class="page-pretitle">Tracking</div>
             <h2 class="page-title">Tracking List</h2>
         </div>
-        {{-- <div class="col-auto ms-auto d-print-none">
+        <div class="col-auto ms-auto d-print-none">
             <div class="btn-list">
-                <a href="{{ route('scanqr.index') }}" class="btn btn-outline-primary">
-                    <i class="ti ti-qrcode me-1"></i>Scan QR
-                </a>
+
                 @if ($canCreate)
                     <button type="button" class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#modal-new-tracking">
                         <i class="ti ti-plus me-1"></i>Add New
                     </button>
                 @endif
             </div>
-        </div> --}}
+        </div>
     </div>
 @endsection
 
 @section('content')
     <div class="card">
         <div class="card-body border-bottom py-3">
-            <form method="get" action="{{ route('tracking.index') }}" class="row g-2 align-items-center" autocomplete="off">
+            <form method="get" action="{{ route('tracking.index') }}" class="row g-2 align-items-center"
+                autocomplete="off">
                 <div class="col-12 col-md">
                     <div class="input-icon">
                         <span class="input-icon-addon"><i class="ti ti-search"></i></span>
