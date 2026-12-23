@@ -59,11 +59,12 @@ class TrackingController extends Controller
             // Approval flow: open rejection (SA must revise) and the submission being reviewed
             'rejection' => $tracking->openRejection(),
             'underReview' => $nextStep?->isApproval() ? $tracking->latestSubmission() : null,
-            // Edit modal
-            'trackSets' => Trackset::getByCompanyId($this->context->companyId()),
+            // Edit modal (track set is fixed there, so no track set list; trees come from the cache)
+            'trackSets' => collect(),
             'masterUnits' => $canUpdate ? Brand::getUnitTree() : [],
             'branchCompanies' => $canUpdate ? Company::getBranchTree($tracking->company_id, $tracking->branch?->company_id) : [],
-            'unitIds' => Brand::idsForNames($tracking->brand, $tracking->unit_type, $tracking->unit_color),
+            'unitIds' => $canUpdate ? Brand::idsForNames($tracking->brand, $tracking->unit_type, $tracking->unit_color)
+                : ['brand_id' => null, 'unit_type_id' => null, 'color_id' => null],
         ]);
     }
 

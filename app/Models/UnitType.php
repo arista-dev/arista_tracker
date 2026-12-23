@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class UnitType extends Model
 {
+    use \App\Models\Concerns\FlushesAccessCache;   // memberships / pickers are cached (App\Support\AccessCache)
     use HasDeletedFlag;
 
     protected $table = 'unit_type';

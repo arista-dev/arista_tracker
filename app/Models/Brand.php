@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Brand extends Model
 {
+    use \App\Models\Concerns\FlushesAccessCache;   // memberships / pickers are cached (App\Support\AccessCache)
     use HasDeletedFlag;
 
     protected $table = 'brand';
@@ -24,6 +25,13 @@ class Brand extends Model
      * [{id, name, unit_types: [{id, name, colors: [{id, name}]}]}]
      */
     public static function getUnitTree(): array
+    {
+        // Master data: cached, renewed when a brand / type / colour is saved (AccessCache)
+        // (plain arrays: the cache doesn't restore objects such as nested Collections)
+        return \App\Support\AccessCache::remember('unit_tree', fn () => json_decode(json_encode(static::buildUnitTree()), true));
+    }
+
+    private static function buildUnitTree(): array
     {
         return static::active()
             ->with([
@@ -58,12 +66,12 @@ class Brand extends Model
     /** Names stored on a tracking -> master ids, to pre-select the dropdowns (nulls when not found). */
     public static function idsForNames(?string $brand, ?string $unitType, ?string $color): array
     {
-        $b = static::active()->whereRaw('lower(name) = lower(?)', [(string) $brand])->first();
-        $u = $b ? UnitType::active()->where('brand_id', $b->id)
-            ->whereRaw('lower(name) = lower(?)', [(string) $unitType])->first() : null;
-        $c = $u ? Color::active()->where('unit_type_id', $u->id)
-            ->whereRaw('lower(name) = lower(?)', [(string) $color])->first() : null;
+        // Read from the cached tree: no queries (same case-insensitive match as before)
+        $same = fn ($a, $b) => mb_strtolower(trim((string) $a)) === mb_strtolower(trim((string) $b));
+        $b = collect(static::getUnitTree())->first(fn ($x) => $same($x['name'], $brand));
+        $u = $b ? collect($b['unit_types'])->first(fn ($x) => $same($x['name'], $unitType)) : null;
+        $c = $u ? collect($u['colors'])->first(fn ($x) => $same($x['name'], $color)) : null;
 
-        return ['brand_id' => $b?->id, 'unit_type_id' => $u?->id, 'color_id' => $c?->id];
+        return ['brand_id' => $b['id'] ?? null, 'unit_type_id' => $u['id'] ?? null, 'color_id' => $c['id'] ?? null];
     }
 }

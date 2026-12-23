@@ -14,6 +14,8 @@ class ConfigurationController extends Controller
     /** @deprecated labels now come from standar_values (role_label): use Role::permissionLabels(). */
     public const PERMISSIONS = Role::DEFAULT_PERMISSIONS;
 
+    private ?array $manageableIds = null;
+
     public function __construct(private AppContext $context)
     {
     }
@@ -22,10 +24,11 @@ class ConfigurationController extends Controller
     public function users()
     {
         abort_unless($this->context->can('config.user'), 403);
-        $manageable = $this->context->user()->manageableCompanyIds();
+        $manageable = $this->manageable();
 
         return view('configuration.users', [
-            'users' => User::getListByCompanies($manageable),
+            'users' => User::getListByCompanies($this->managesAll() ? null : $manageable),
+            'managesAll' => $this->managesAll(),
             'manageable' => $manageable,
             'me' => $this->context->user()->id,
         ]);
@@ -41,7 +44,7 @@ class ConfigurationController extends Controller
     public function userStore(Request $request)
     {
         abort_unless($this->context->can('config.user'), 403);
-        $manageable = $this->context->user()->manageableCompanyIds();
+        $manageable = $this->manageable();
 
         $user = User::saveFromForm($this->validatedUser($request, null, $manageable), null, $manageable);
 
@@ -59,7 +62,7 @@ class ConfigurationController extends Controller
     {
         abort_unless($this->context->can('config.user'), 403);
         $user = $this->findManagedUser($id);
-        $manageable = $this->context->user()->manageableCompanyIds();
+        $manageable = $this->manageable();
 
         User::saveFromForm($this->validatedUser($request, $user, $manageable), $user, $manageable);
 
@@ -80,7 +83,7 @@ class ConfigurationController extends Controller
 
     private function userForm(?User $user)
     {
-        $manageable = $this->context->user()->manageableCompanyIds();
+        $manageable = $this->manageable();
 
         return view('configuration.user-form', [
             'editUser' => $user,
@@ -95,14 +98,33 @@ class ConfigurationController extends Controller
         ]);
     }
 
-    /** A user this admin may edit: one with a membership in a company they manage; 404 otherwise. */
+    /**
+     * A user this admin may edit: one with a membership in a company they manage
+     * (config.user.all: any user); 404 otherwise.
+     */
     private function findManagedUser(int $id): User
     {
-        $manageable = $this->context->user()->manageableCompanyIds();
+        if ($this->managesAll()) {
+            return User::findOrFail($id);
+        }
+        $manageable = $this->manageable();
 
         return User::whereKey($id)
             ->whereHas('details', fn ($q) => $q->whereIn('company_id', $manageable))
             ->firstOrFail();
+    }
+
+    /** config.user.all in the current company's role, for an internal user: every company. */
+    private function managesAll(): bool
+    {
+        return $this->context->can('config.user.all')
+            && $this->context->user()->user_type === User::TYPE_INTERNAL;
+    }
+
+    /** Company ids this admin may assign in Master User (memoized per request). */
+    private function manageable(): array
+    {
+        return $this->manageableIds ??= $this->context->user()->manageableCompanyIds($this->managesAll());
     }
 
     private function validatedUser(Request $request, ?User $user, array $manageable): array

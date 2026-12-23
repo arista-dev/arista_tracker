@@ -13,6 +13,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
  */
 class CompanyDetail extends Model
 {
+    use \App\Models\Concerns\FlushesAccessCache;   // memberships / pickers are cached (App\Support\AccessCache)
     use SoftDeletes;
 
     protected $table = 'company_details';

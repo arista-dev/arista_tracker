@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\DB;
 
 class Role extends Model
 {
+    use \App\Models\Concerns\FlushesAccessCache;   // memberships / pickers are cached (App\Support\AccessCache)
     public $timestamps = false;
 
     /** roles.tracking_access: which trackings the role sees (see database/sql/tracking_access.sql). */
@@ -37,6 +38,7 @@ class Role extends Model
         'report.export' => 'Report – export',
         'config.company' => 'Config – companies',
         'config.user' => 'Config – users',
+        'config.user.all' => 'Config – users, all companies',   // Master User: assign any company (internal users only)
         'config.role' => 'Config – roles',
         'config.trackset' => 'Config – track sets',
     ];
@@ -144,6 +146,8 @@ class Role extends Model
             foreach (array_diff($wanted, $have) as $key) {
                 $role->permissions()->create(['permission' => $key]);
             }
+
+            \App\Support\AccessCache::flushAfterCommit();   // the permission delete above fires no model event
 
             return $role->load('permissions');
         });

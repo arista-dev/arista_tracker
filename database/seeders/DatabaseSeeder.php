@@ -16,6 +16,7 @@ class DatabaseSeeder extends Seeder
     {
         // migrate:fresh drops save_tracking / update_tracking: put the database functions back
         \App\Support\DatabaseFunctions::installAll();
+        \App\Support\AccessCache::flush();   // ids change on a fresh database: drop cached memberships
 
         $this->call([
             MasterDataSeeder::class,

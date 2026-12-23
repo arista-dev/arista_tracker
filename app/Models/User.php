@@ -62,10 +62,14 @@ class User extends Authenticatable
     }
 
     /** Users registered in one company, with all their memberships. */
-    /** Users with a membership in any of these companies (active or not), with all memberships. */
-    public static function getListByCompanies(array $companyIds): \Illuminate\Database\Eloquent\Collection
+    /**
+     * Users with a membership in any of these companies (active or not), with all memberships.
+     * $companyIds null = every user, also those without any membership (config.user.all).
+     */
+    public static function getListByCompanies(?array $companyIds): \Illuminate\Database\Eloquent\Collection
     {
-        return static::whereHas('details', fn ($q) => $q->whereIn('company_id', $companyIds))
+        return static::query()
+            ->when($companyIds !== null, fn ($q) => $q->whereHas('details', fn ($d) => $d->whereIn('company_id', $companyIds)))
             ->with(['details.company', 'details.role', 'details.branch'])
             ->orderBy('username')
             ->get();
@@ -84,10 +88,16 @@ class User extends Authenticatable
     /** For the header: unread count and the latest few. */
     public function notificationSummary(int $limit = 8): array
     {
+        // One round trip: the window count runs over all of the user's notifications before LIMIT
+        $rows = $this->notifications()
+            ->select('*')
+            ->selectRaw('count(*) filter (where read_at is null) over () as unread_total')
+            ->limit($limit)
+            ->get();
+
         return [
-            'unread' => $this->unreadNotifications()->count(),
-            'items' => $this->notifications()->limit($limit)->get()
-                ->map(fn ($n) => self::presentNotification($n))->all(),
+            'unread' => (int) ($rows->first()->unread_total ?? 0),
+            'items' => $rows->map(fn ($n) => self::presentNotification($n))->all(),
         ];
     }
 
@@ -170,10 +180,16 @@ class User extends Authenticatable
      *  1. companies where their role has config.user,
      *  2. the group descendants of those (companies.parent_id, internal only),
      *  3. the external partners linked to any of them (company_details).
+     * With $allCompanies (permission config.user.all in the current company) an internal user
+     * gets every company, new ones without parent or link included. External users never do.
      * Returns company ids.
      */
-    public function manageableCompanyIds(): array
+    public function manageableCompanyIds(bool $allCompanies = false): array
     {
+        if ($allCompanies && $this->user_type === self::TYPE_INTERNAL) {
+            return Company::pluck('id')->map(fn ($id) => (int) $id)->all();
+        }
+
         $own = $this->details()
             ->whereHas('role', fn ($q) => $q->where('deleted', false)
                 ->whereHas('permissions', fn ($p) => $p->where('permission', 'config.user')))

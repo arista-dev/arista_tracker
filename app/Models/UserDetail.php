@@ -11,6 +11,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
  */
 class UserDetail extends Pivot
 {
+    use \App\Models\Concerns\FlushesAccessCache;   // memberships / pickers are cached (App\Support\AccessCache)
     use SoftDeletes;
 
     protected $table = 'users_detail';

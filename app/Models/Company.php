@@ -11,6 +11,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 
 class Company extends Model
 {
+    use \App\Models\Concerns\FlushesAccessCache;   // memberships / pickers are cached (App\Support\AccessCache)
     use SoftDeletes;
 
     protected $fillable = ['code', 'name', 'company_type', 'parent_id'];
@@ -94,6 +95,15 @@ class Company extends Model
      * tracking whose link was deactivated later).
      */
     public static function getBranchTree(?int $trackSetCompanyId = null, ?int $keepCompanyId = null): array
+    {
+        // Cached (AccessCache): renewed when a company, branch or partner link changes
+        return \App\Support\AccessCache::remember(
+            'branch_tree:' . (int) $trackSetCompanyId . ':' . (int) $keepCompanyId,
+            fn () => json_decode(json_encode(static::buildBranchTree($trackSetCompanyId, $keepCompanyId)), true)   // plain arrays
+        );
+    }
+
+    private static function buildBranchTree(?int $trackSetCompanyId, ?int $keepCompanyId): array
     {
         $owner = $trackSetCompanyId ? static::find($trackSetCompanyId) : null;
 

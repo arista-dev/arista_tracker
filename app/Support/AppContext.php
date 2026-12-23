@@ -2,7 +2,10 @@
 
 namespace App\Support;
 
+use App\Models\Company;
 use App\Models\Menu;
+use App\Models\Role;
+use App\Models\RolePermission;
 use App\Models\Tracking;
 use App\Models\User;
 use App\Models\UserDetail;
@@ -89,13 +92,19 @@ class AppContext
             $this->trackingScopeLoaded = true;
             $user = $this->user();
             $companyId = $this->companyId();
-            $row = ($user && $companyId)
-                ? DB::selectOne('SELECT * FROM public.tracking_scope(?, ?)', [$user->id, $companyId])
-                : null;
-            if ($row) {
-                $ids = trim((string) $row->branch_ids, '{}');
-                $this->trackingScope = (array) $row;
-                $this->trackingScope['branch_ids'] = $ids === '' ? [] : array_map('intval', explode(',', $ids));
+            if ($user && $companyId) {
+                // Cached with the memberships: it only changes with them or with the company's branches
+                $this->trackingScope = AccessCache::remember("scope:{$user->id}:{$companyId}", function () use ($user, $companyId) {
+                    $row = DB::selectOne('SELECT * FROM public.tracking_scope(?, ?)', [$user->id, $companyId]);
+                    if (! $row) {
+                        return null;
+                    }
+                    $ids = trim((string) $row->branch_ids, '{}');
+                    $scope = (array) $row;
+                    $scope['branch_ids'] = $ids === '' ? [] : array_map('intval', explode(',', $ids));
+
+                    return $scope;
+                });
             }
         }
 
@@ -192,12 +201,23 @@ class AppContext
             return;
         }
 
-        $this->memberships = $this->user->details()
+        // Cached (AccessCache): 4 queries less per page; renewed on any membership / role change
+        $userId = $this->user->id;
+        // Stored as plain arrays (Laravel doesn't unserialize objects from the cache) and rebuilt here.
+        $rows = AccessCache::remember("memberships:{$userId}", fn () => UserDetail::where('user_id', $userId)
             ->whereHas('company')
             ->whereHas('role', fn ($q) => $q->where('deleted', false))
             ->with(['company', 'role.permissions'])
             ->orderBy('id')
-            ->get();
+            ->get()
+            ->map(fn (UserDetail $d) => [
+                'detail' => $d->getAttributes(),
+                'company' => $d->company->getAttributes(),
+                'role' => $d->role->getAttributes(),
+                'permissions' => $d->role->permissions->map->getAttributes()->all(),
+            ])
+            ->all());
+        $this->memberships = new Collection(array_map(fn (array $r) => self::rebuildMembership($r), $rows));
 
         $wanted = (int) session('company_id');
         $this->membership = $this->memberships->firstWhere('company_id', $wanted)
@@ -206,6 +226,19 @@ class AppContext
         if ($this->membership && $this->membership->company_id !== $wanted) {
             session()->put('company_id', $this->membership->company_id);
         }
+    }
+
+    /** A membership model with company, role and permissions from its cached arrays. */
+    private static function rebuildMembership(array $r): UserDetail
+    {
+        $role = (new Role())->newFromBuilder($r['role']);
+        $role->setRelation('permissions', new Collection(array_map(
+            fn (array $p) => (new RolePermission())->newFromBuilder($p), $r['permissions'])));
+        $detail = (new UserDetail())->newFromBuilder($r['detail']);
+        $detail->setRelation('company', (new Company())->newFromBuilder($r['company']));
+        $detail->setRelation('role', $role);
+
+        return $detail;
     }
 
     /** Local development only: act as DEV_LOGIN_USERNAME until login exists. */

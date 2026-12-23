@@ -8,7 +8,7 @@
             <div class="page-pretitle">Tracking</div>
             <h2 class="page-title">Tracking List</h2>
         </div>
-        <div class="col-auto ms-auto d-print-none">
+        {{-- <div class="col-auto ms-auto d-print-none">
             <div class="btn-list">
                 <a href="{{ route('scanqr.index') }}" class="btn btn-outline-primary">
                     <i class="ti ti-qrcode me-1"></i>Scan QR
@@ -19,7 +19,7 @@
                     </button>
                 @endif
             </div>
-        </div>
+        </div> --}}
     </div>
 @endsection
 
@@ -38,7 +38,9 @@
                     <select name="trackset_id" class="form-select" aria-label="Trackset" onchange="this.form.submit()">
                         <option value="">All Tracksets</option>
                         @foreach ($filterTrackSets ?? $trackSets as $ts)
-                            <option value="{{ $ts->id }}" {{ (int) request('trackset_id') === $ts->id ? 'selected' : '' }}>{{ $ts->name }}</option>
+                            <option value="{{ $ts->id }}"
+                                {{ (int) request('trackset_id') === $ts->id ? 'selected' : '' }}>{{ $ts->name }}
+                            </option>
                         @endforeach
                     </select>
                 </div>
@@ -46,7 +48,8 @@
                     <select name="status" class="form-select" aria-label="Status" onchange="this.form.submit()">
                         <option value="">All status</option>
                         @foreach (['wip' => 'Work in progress', 'pending' => 'Pending', 'finish' => 'Finish'] as $value => $label)
-                            <option value="{{ $value }}" {{ request('status') === $value ? 'selected' : '' }}>{{ $label }}</option>
+                            <option value="{{ $value }}" {{ request('status') === $value ? 'selected' : '' }}>
+                                {{ $label }}</option>
                         @endforeach
                     </select>
                 </div>
@@ -55,7 +58,8 @@
                 </div>
                 @if (request()->hasAny(['search', 'trackset_id', 'status']))
                     <div class="col-auto">
-                        <a href="{{ route('tracking.index') }}" class="btn btn-icon" title="Reset filters"><i class="ti ti-x"></i></a>
+                        <a href="{{ route('tracking.index') }}" class="btn btn-icon" title="Reset filters"><i
+                                class="ti ti-x"></i></a>
                     </div>
                 @endif
             </form>
@@ -83,33 +87,40 @@
                         <tr>
                             <td>
                                 <div class="btn-list flex-nowrap">
-                                    <a href="{{ route('tracking.show', $t->uuid) }}" class="btn btn-sm btn-primary" title="Detail"><i class="ti ti-eye"></i></a>
+                                    <a href="{{ route('tracking.show', $t->uuid) }}" class="btn btn-sm btn-primary"
+                                        title="Detail"><i class="ti ti-eye"></i></a>
                                     @if ($canDelete)
                                         <form method="post" action="{{ route('tracking.destroy', $t->uuid) }}"
                                             onsubmit="return confirm('Hapus tracking {{ $t->trc_number }}?')">
                                             @csrf
                                             <input type="hidden" name="_method" value="DELETE">
-                                            <button type="submit" class="btn btn-sm btn-ghost-danger" title="Delete"><i class="ti ti-trash"></i></button>
+                                            <button type="submit" class="btn btn-sm btn-ghost-danger" title="Delete"><i
+                                                    class="ti ti-trash"></i></button>
                                         </form>
                                     @endif
                                 </div>
                             </td>
                             <td class="text-secondary">{{ \App\Support\TrackingPresenter::time($t->created_at) }}</td>
-                            <td><a href="{{ route('tracking.show', $t->uuid) }}" class="fw-medium">{{ $t->trc_number }}</a></td>
+                            <td><a href="{{ route('tracking.show', $t->uuid) }}"
+                                    class="fw-medium">{{ $t->trc_number }}</a></td>
                             <td class="font-monospace-sm">{{ $t->vin ?? '-' }}</td>
                             <td>{{ $t->plate_number ?? '-' }}</td>
                             <td>{{ $t->customer_name ?? '-' }}</td>
-                            <td>{{ $t->unit_type ?? '-' }}<div class="small text-secondary">{{ $t->unit_color }}</div></td>
+                            <td>{{ $t->unit_type ?? '-' }}<div class="small text-secondary">{{ $t->unit_color }}</div>
+                            </td>
                             <td>{{ $t->assignee?->username ?? '-' }}</td>
                             <td>{{ $t->est_finish_date?->format('Y-m-d') ?? '-' }}</td>
                             <td>{{ $t->trackset?->name }}</td>
                             <td>
-                                <span class="badge bg-{{ \App\Support\TrackingPresenter::statusColor($t) }}-lt">{{ $t->currentDetail?->action }}</span>
+                                <span
+                                    class="badge bg-{{ \App\Support\TrackingPresenter::statusColor($t) }}-lt">{{ $t->currentDetail?->action }}</span>
                                 @if ($t->isPending())
-                                    <span class="badge bg-red-lt" title="{{ $t->latestPendingEvent->notes }}">Pending</span>
+                                    <span class="badge bg-red-lt"
+                                        title="{{ $t->latestPendingEvent->notes }}">Pending</span>
                                 @endif
                                 @if ($t->isAwaitingRevision())
-                                    <span class="badge bg-orange-lt" title="{{ $t->latestStatusEvent->notes }}">Revisi</span>
+                                    <span class="badge bg-orange-lt"
+                                        title="{{ $t->latestStatusEvent->notes }}">Revisi</span>
                                 @endif
                             </td>
                         </tr>

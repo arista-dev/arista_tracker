@@ -7,6 +7,7 @@
         <div class="col">
             <div class="page-pretitle">Configuration</div>
             <h2 class="page-title">Master User</h2>
+
         </div>
         <div class="col-auto ms-auto">
             <a href="{{ route('configuration.user.create') }}" class="btn btn-primary">
@@ -18,11 +19,13 @@
 @section('content')
     <div class="card">
         <div class="card-header">
-            <h3 class="card-title">Registered Users <span class="text-secondary small ms-1">({{ $users->count() }})</span></h3>
+            <h3 class="card-title">Registered Users <span class="text-secondary small ms-1">({{ $users->count() }})</span>
+            </h3>
             <div class="card-actions">
                 <div class="input-icon">
                     <span class="input-icon-addon"><i class="ti ti-search"></i></span>
-                    <input type="search" class="form-control form-control-sm" placeholder="Cari Username / Nama" data-table-search="#table-users">
+                    <input type="search" class="form-control form-control-sm" placeholder="Cari Username / Nama"
+                        data-table-search="#table-users">
                 </div>
             </div>
         </div>
@@ -50,13 +53,17 @@
                                 </div>
                             </td>
                             <td class="text-secondary">{{ $u->email ?? '-' }}</td>
-                            <td><span class="badge bg-{{ $u->isExternal() ? 'purple' : 'blue' }}-lt">{{ ucfirst($u->user_type) }}</span></td>
+                            <td><span
+                                    class="badge bg-{{ $u->isExternal() ? 'purple' : 'blue' }}-lt">{{ ucfirst($u->user_type) }}</span>
+                            </td>
                             <td>
                                 @foreach ($u->details as $d)
                                     @php $managed = in_array($d->company_id, $manageable); @endphp
                                     <div class="small {{ $managed ? '' : 'text-secondary' }}">
                                         <span class="fw-medium">{{ $d->company?->code }}</span>
-                                        @if ($d->branch) · {{ $d->branch->short_name }} @endif
+                                        @if ($d->branch)
+                                            · {{ $d->branch->short_name }}
+                                        @endif
                                         · {{ $d->role?->name ?? '-' }}
                                     </div>
                                 @endforeach
@@ -70,12 +77,15 @@
                             </td>
                             <td class="text-secondary">{{ \App\Support\TrackingPresenter::time($u->last_login_at) }}</td>
                             <td class="text-nowrap">
-                                <a href="{{ route('configuration.user.edit', $u->id) }}" class="btn btn-sm btn-primary" title="Edit"><i class="ti ti-edit"></i></a>
+                                <a href="{{ route('configuration.user.edit', $u->id) }}" class="btn btn-sm btn-primary"
+                                    title="Edit"><i class="ti ti-edit"></i></a>
                                 @if ($u->id !== $me)
-                                    <form method="POST" action="{{ route('configuration.user.toggle', $u->id) }}" class="d-inline"
+                                    <form method="POST" action="{{ route('configuration.user.toggle', $u->id) }}"
+                                        class="d-inline"
                                         onsubmit="return confirm('{{ $u->is_active ? 'Nonaktifkan' : 'Aktifkan' }} user {{ $u->username }}?')">
                                         @csrf
-                                        <button type="submit" class="btn btn-sm {{ $u->is_active ? 'btn-outline-danger' : 'btn-outline-success' }}"
+                                        <button type="submit"
+                                            class="btn btn-sm {{ $u->is_active ? 'btn-outline-danger' : 'btn-outline-success' }}"
                                             title="{{ $u->is_active ? 'Deactivate' : 'Activate' }}">
                                             <i class="ti ti-{{ $u->is_active ? 'user-off' : 'user-check' }}"></i></button>
                                     </form>

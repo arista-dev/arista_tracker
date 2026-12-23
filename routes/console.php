@@ -34,6 +34,12 @@ Artisan::command('attachments:move {--to=} {--delete} {--dry-run}', function () 
 // (Re)install the database functions kept in database/sql (save_tracking, update_tracking,
 // generate_trc_number, tracking_access). migrate:fresh drops save_tracking / update_tracking
 // (they return the trackings row type), so DatabaseSeeder runs this first.
+// Renew the access cache (memberships, roles, permissions, pickers) after changing those in SQL
+Artisan::command('access:flush', function () {
+    \App\Support\AccessCache::flush();
+    $this->info('Access cache renewed.');
+})->purpose('Renew the cached memberships / permissions / pickers (after direct SQL changes)');
+
 Artisan::command('tracking:install-sql', function () {
     foreach (\App\Support\DatabaseFunctions::FILES as $file) {
         \App\Support\DatabaseFunctions::install($file);

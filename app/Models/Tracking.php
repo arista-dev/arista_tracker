@@ -186,6 +186,13 @@ class Tracking extends Model
             return $this->currentDetail;
         }
 
+        // Detail page: the track set's steps are loaded, no query needed
+        if ($this->currentDetail && $this->relationLoaded('trackset') && $this->trackset->relationLoaded('details')) {
+            return $this->trackset->details
+                ->filter(fn (TracksetDetail $s) => $s->sequence > $this->currentDetail->sequence)
+                ->sortBy('sequence')->first();
+        }
+
         return $this->currentDetail?->next();
     }
 
@@ -344,27 +351,65 @@ class Tracking extends Model
             ->withQueryString();
     }
 
-    /** One tracking by uuid with everything the detail page shows; 404 when not visible. */
+    /**
+     * One tracking by uuid with everything the detail page shows; 404 when not visible.
+     *
+     * Built for a remote database (each query = one network round trip): the tracking, its
+     * branch, the companies, the track set with its steps, the history with attachments and
+     * the users are loaded once (7–8 queries), and the other relations the page reads
+     * (current step, each row's step and creator, reject targets, latest events) are filled
+     * in from those, instead of ~19 queries with plain eager loading.
+     */
     public static function getDetail(AppContext $context, string $uuid): self
     {
-        return static::visibleFor($context)
+        /** @var self $tracking */
+        $tracking = static::visibleFor($context)
             ->where('uuid', $uuid)
-            ->with([
-                'company',
-                'branch.company',
-                'currentDetail',
-                'assignee',
-                'creator',
-                'latestPendingEvent',
-                'latestStatusEvent.step',
-                'latestStatusEvent.creator',
-                'trackset.details.rejectTo',
-                'trackset.details',
-                'details.step',
-                'details.creator',
-                'details.attachments',
-            ])
+            ->with(['branch', 'trackset.details', 'details.attachments'])
             ->firstOrFail();
+
+        // Companies: the tracking's and its branch's, one query
+        $companies = Company::withTrashed()
+            ->whereIn('id', array_filter([$tracking->company_id, $tracking->branch?->company_id]))
+            ->get()->keyBy('id');
+        $tracking->setRelation('company', $companies->get($tracking->company_id));
+        $tracking->branch?->setRelation('company', $companies->get($tracking->branch->company_id));
+
+        // Steps: the track set's (non-deleted) plus any deleted step still referenced
+        $trackset = $tracking->trackset;
+        $steps = $trackset->details->keyBy('id');
+        $missing = collect([$tracking->current_detail_id])
+            ->merge($tracking->details->pluck('trackset_detail_id'))
+            ->merge($steps->pluck('reject_to_detail_id'))
+            ->filter()->unique()->reject(fn ($id) => $steps->has($id));
+        if ($missing->isNotEmpty()) {
+            TracksetDetail::withTrashed()->whereIn('id', $missing->all())->get()
+                ->each(fn (TracksetDetail $d) => $steps->put($d->id, $d));
+        }
+        foreach ($trackset->details as $step) {
+            $step->setRelation('rejectTo', $step->reject_to_detail_id ? $steps->get($step->reject_to_detail_id) : null);
+        }
+        $tracking->setRelation('currentDetail', $steps->get($tracking->current_detail_id));
+
+        // Users: assignee, creator and every history row's creator, one query
+        $users = User::withTrashed()
+            ->whereIn('id', collect([$tracking->assigned_to, $tracking->created_by])
+                ->merge($tracking->details->pluck('created_by'))->filter()->unique()->all())
+            ->get()->keyBy('id');
+        $tracking->setRelation('assignee', $users->get($tracking->assigned_to));
+        $tracking->setRelation('creator', $users->get($tracking->created_by));
+        foreach ($tracking->details as $row) {
+            $row->setRelation('step', $steps->get($row->trackset_detail_id));
+            $row->setRelation('creator', $users->get($row->created_by));
+        }
+
+        // Latest pending / status events from the loaded history (same rule as the ofMany relations)
+        $pendingActions = [TrackingDetail::ACTION_PENDING, TrackingDetail::ACTION_UNPENDING];
+        $byTime = $tracking->details->sortBy(fn (TrackingDetail $d) => [$d->created_at, $d->id]);
+        $tracking->setRelation('latestPendingEvent', $byTime->filter(fn ($d) => in_array($d->action, $pendingActions, true))->last());
+        $tracking->setRelation('latestStatusEvent', $byTime->reject(fn ($d) => in_array($d->action, $pendingActions, true))->last());
+
+        return $tracking;
     }
 
     /** One tracking by uuid, without relations; 404 when not visible. */
