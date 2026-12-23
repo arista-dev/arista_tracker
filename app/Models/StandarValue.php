@@ -15,6 +15,7 @@ class StandarValue extends Model
     use HasDeletedFlag;
 
     public const PURPOSE_CAR_FUEL = 'car fuel';
+    public const PURPOSE_ROLE_LABEL = 'role_label';   // permission key => label (Role Management)
 
     protected $table = 'standar_values';
 
@@ -31,6 +32,12 @@ class StandarValue extends Model
     public static function options(string $purpose): Collection
     {
         return static::active()->purpose($purpose)->orderBy('key')->pluck('value', 'key');
+    }
+
+    /** key => value for one purpose in insertion order (id), e.g. the permission labels. */
+    public static function labels(string $purpose): array
+    {
+        return static::active()->purpose($purpose)->orderBy('id')->pluck('value', 'key')->all();
     }
 
     /** The value for one key, or null. */

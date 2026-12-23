@@ -99,8 +99,18 @@
     font-size: 1.5rem;
 }
 
+/* Step names wrap under their dot: every step gets an equal share of the width,
+   so a long name ("Proses Verifikasi Info Unit, Driver & Plan Pekerjaan") no longer
+   pushes its neighbours. min-width: 0 lets the flex item shrink below its text width. */
 .steps .step-item {
-    white-space: nowrap;
+    flex: 1 1 0;
+    min-width: 0;
+    padding-left: .25rem;
+    padding-right: .25rem;
+    white-space: normal;
+    overflow-wrap: break-word;
+    line-height: 1.25;
+    font-size: .8125rem;
 }
 
 @media (max-width: 767.98px) {
@@ -164,23 +174,92 @@ html[data-bs-sidebar^=folded] .navbar-vertical:not(:hover) .navbar-brand {
         min-height: 100%;
     }
 
+    /* Drawer layout (AdminLTE-style): every block spans the full width,
+       left-aligned; Logout follows the menu instead of sitting at the bottom. */
     .navbar-vertical.navbar-expand-lg .navbar-brand {
+        justify-content: flex-start;
+        margin: 0;
         padding: 1rem;
+        border-bottom: 1px solid rgba(255, 255, 255, .1);
     }
 
     .navbar-vertical.navbar-expand-lg .navbar-collapse {
         display: flex !important;
         flex-direction: column;
+        align-items: stretch;      /* the flex default (center) shrank and centred every block */
         flex-grow: 1;
+        padding: 0 .75rem 1rem;
+    }
+
+    .navbar-vertical.navbar-expand-lg .sidebar-company {
+        margin: 0 0 .75rem;
+        padding: 1rem .25rem;
+        border-radius: 0;
+        background: none;
+        border-bottom: 1px solid rgba(255, 255, 255, .1);
+        font-size: .9375rem;
     }
 
     .navbar-vertical.navbar-expand-lg .navbar-nav {
         flex-direction: column;
-        flex-grow: 1;
+        flex-grow: 0;
+        width: 100%;
+        margin: 0;
+        padding: 0;
+        gap: .125rem;
     }
 
     .navbar-vertical.navbar-expand-lg .nav-item.mt-lg-auto {
-        margin-top: auto;
+        margin-top: 0;
+    }
+
+    .navbar-vertical.navbar-expand-lg .nav-link {
+        display: flex;
+        align-items: center;
+        width: 100%;
+        padding: .625rem .75rem;
+        border-radius: .375rem;
+        font-size: 1rem;
+    }
+
+    .navbar-vertical.navbar-expand-lg .nav-link-icon {
+        width: 1.75rem;
+        margin-right: .5rem;
+        font-size: 1.25rem;
+    }
+
+    /* Active page: full-width highlight */
+    .navbar-vertical.navbar-expand-lg .nav-item.active > .nav-link:not(.dropdown-toggle) {
+        background: var(--tblr-primary);
+        color: #fff;
+    }
+
+    /* Dropdown arrow at the right edge */
+    .navbar-vertical.navbar-expand-lg .dropdown-toggle::after {
+        margin-left: auto;
+    }
+
+    /* Submenu: in the flow, full width, indented under the parent */
+    .navbar-vertical.navbar-expand-lg .dropdown-menu {
+        position: static;
+        width: 100%;
+        margin: 0;
+        padding: .125rem 0 .25rem;
+        border: 0;
+        background: none;
+        box-shadow: none;
+    }
+
+    .navbar-vertical.navbar-expand-lg .dropdown-item {
+        padding: .5rem .75rem .5rem 3rem;
+        border-radius: .375rem;
+        white-space: normal;
+    }
+
+    .navbar-vertical.navbar-expand-lg .navbar-nav .nav-item .dropdown-menu .dropdown-item.active,
+    .navbar-vertical.navbar-expand-lg .navbar-nav .nav-item .dropdown-menu .dropdown-item.active:hover {
+        background-color: var(--tblr-primary);
+        color: #fff;
     }
 
     body.sidebar-open .navbar-vertical.navbar-expand-lg {

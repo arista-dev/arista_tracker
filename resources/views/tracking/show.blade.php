@@ -58,8 +58,8 @@
         <div class="card-body">
             <div class="steps steps-counter steps-{{ $tracking->finished_at ? 'green' : 'blue' }} my-2">
                 @foreach ($steps as $s)
-                    <span
-                        class="step-item {{ $s->id === $tracking->current_detail_id ? 'active' : '' }}">{{ $s->action }}</span>
+                    <span class="step-item {{ $s->id === $tracking->current_detail_id ? 'active' : '' }}"
+                        title="{{ $s->action }}">{{ $s->action }}</span>
                 @endforeach
             </div>
         </div>

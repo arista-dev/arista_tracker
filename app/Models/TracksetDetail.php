@@ -111,4 +111,25 @@ class TracksetDetail extends Model
 
         return static::whereKey($id)->whereIn('trackset_id', $visible)->with('trackset')->firstOrFail();
     }
+
+    public const TYPE_LABELS = [
+        self::TYPE_TASK => 'Task',
+        self::TYPE_APPROVAL => 'Approval',
+        self::TYPE_SYSTEM => 'System',
+        self::TYPE_FINAL => 'Final',
+    ];
+
+    /** Column values from the step form (reject target only for approval steps). */
+    public static function valuesFromForm(array $data): array
+    {
+        $type = $data['step_type'];
+
+        return [
+            'action' => trim($data['action']),
+            'step_type' => $type,
+            'allowed_roles' => array_values(array_map('intval', array_unique($data['allowed_roles'] ?? []))),
+            'requires_attachment' => $type !== self::TYPE_FINAL && (bool) ($data['requires_attachment'] ?? false),
+            'reject_to_detail_id' => $type === self::TYPE_APPROVAL ? (int) $data['reject_to_detail_id'] : null,
+        ];
+    }
 }

@@ -9,8 +9,7 @@
             <h2 class="page-title">Track Set Management</h2>
         </div>
         <div class="col-auto ms-auto">
-            <button type="button" class="btn btn-primary" disabled title="Belum tersedia">
-                <i class="ti ti-plus me-1"></i>Add New</button>
+            <a href="{{ route('configuration.trackset.create') }}" class="btn btn-primary"><i class="ti ti-plus me-1"></i>Add New</a>
         </div>
     </div>
 @endsection
@@ -42,10 +41,14 @@
                     @forelse ($trackSets as $ts)
                         <tr data-row>
                             <td>
-                                <a href="{{ route('configuration.trackset.show', $ts->id) }}" class="btn btn-sm btn-primary" title="Steps"><i class="ti ti-list-details"></i></a>
+                                <a href="{{ route('configuration.trackset.show', $ts->id) }}" class="btn btn-sm btn-primary" title="Kelola step"><i class="ti ti-edit"></i></a>
                             </td>
                             <td><a href="{{ route('configuration.trackset.show', $ts->id) }}" class="fw-medium">{{ $ts->name }}</a></td>
-                            <td><span class="badge bg-blue-lt">{{ $ts->company->code }}</span></td>
+                            <td>
+                                <span class="badge bg-{{ $ts->company_id === $company->id ? 'blue' : 'purple' }}-lt"
+                                    title="{{ $ts->company->name }}">{{ $ts->company->code }}</span>
+                                @if ($ts->company_id !== $company->id)<span class="small text-secondary ms-1">partner</span>@endif
+                            </td>
                             <td class="text-center">{{ $ts->details_count }}</td>
                             <td class="text-center">{{ $ts->trackings_count }}</td>
                             <td>

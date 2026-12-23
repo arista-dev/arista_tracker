@@ -3,6 +3,8 @@
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\CompanyController;
 use App\Http\Controllers\ConfigurationController;
+use App\Http\Controllers\RoleController;
+use App\Http\Controllers\TracksetController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\TrackingController;
@@ -62,9 +64,25 @@ Route::middleware(EnsureUserContext::class)->group(function () {
     Route::post('/configuration/company/{id}/links', [CompanyController::class, 'linkStore'])->whereNumber('id')->name('configuration.company.link.store');
     Route::post('/configuration/company/{id}/links/{linkId}/toggle', [CompanyController::class, 'linkToggle'])->whereNumber(['id', 'linkId'])->name('configuration.company.link.toggle');
     Route::delete('/configuration/company/{id}/links/{linkId}', [CompanyController::class, 'linkDestroy'])->whereNumber(['id', 'linkId'])->name('configuration.company.link.destroy');
-    Route::get('/configuration/role', [ConfigurationController::class, 'roles'])->name('configuration.role');
-    Route::get('/configuration/trackset', [ConfigurationController::class, 'trackSets'])->name('configuration.trackset');
-    Route::get('/configuration/trackset/{id}', [ConfigurationController::class, 'trackSetShow'])->whereNumber('id')->name('configuration.trackset.show');
+    Route::get('/configuration/role', [RoleController::class, 'index'])->name('configuration.role');
+    Route::get('/configuration/role/create', [RoleController::class, 'create'])->name('configuration.role.create');
+    Route::post('/configuration/role', [RoleController::class, 'store'])->name('configuration.role.store');
+    Route::get('/configuration/role/{id}/edit', [RoleController::class, 'edit'])->whereNumber('id')->name('configuration.role.edit');
+    Route::put('/configuration/role/{id}', [RoleController::class, 'update'])->whereNumber('id')->name('configuration.role.update');
+    Route::delete('/configuration/role/{id}', [RoleController::class, 'destroy'])->whereNumber('id')->name('configuration.role.destroy');
+
+    Route::get('/configuration/trackset', [TracksetController::class, 'index'])->name('configuration.trackset');
+    Route::get('/configuration/trackset/create', [TracksetController::class, 'create'])->name('configuration.trackset.create');
+    Route::post('/configuration/trackset', [TracksetController::class, 'store'])->name('configuration.trackset.store');
+    Route::get('/configuration/trackset/{id}', [TracksetController::class, 'show'])->whereNumber('id')->name('configuration.trackset.show');
+    Route::put('/configuration/trackset/{id}', [TracksetController::class, 'update'])->whereNumber('id')->name('configuration.trackset.update');
+    Route::delete('/configuration/trackset/{id}', [TracksetController::class, 'destroy'])->whereNumber('id')->name('configuration.trackset.destroy');
+    Route::get('/configuration/trackset/{id}/steps/create', [TracksetController::class, 'stepCreate'])->whereNumber('id')->name('configuration.trackset.step.create');
+    Route::post('/configuration/trackset/{id}/steps', [TracksetController::class, 'stepStore'])->whereNumber('id')->name('configuration.trackset.step.store');
+    Route::get('/configuration/trackset/{id}/steps/{stepId}/edit', [TracksetController::class, 'stepEdit'])->whereNumber(['id', 'stepId'])->name('configuration.trackset.step.edit');
+    Route::put('/configuration/trackset/{id}/steps/{stepId}', [TracksetController::class, 'stepUpdate'])->whereNumber(['id', 'stepId'])->name('configuration.trackset.step.update');
+    Route::post('/configuration/trackset/{id}/steps/{stepId}/move', [TracksetController::class, 'stepMove'])->whereNumber(['id', 'stepId'])->name('configuration.trackset.step.move');
+    Route::delete('/configuration/trackset/{id}/steps/{stepId}', [TracksetController::class, 'stepDestroy'])->whereNumber(['id', 'stepId'])->name('configuration.trackset.step.destroy');
 
     // Still prototypes
     Route::get('/report', [UiController::class, 'report'])->name('report.index');
