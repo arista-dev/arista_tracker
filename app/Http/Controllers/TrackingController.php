@@ -129,6 +129,7 @@ class TrackingController extends Controller
         return redirect()->route('tracking.show', $tracking->uuid)->with('success', 'Status updated.');
     }
 
+    /** Delete: needs the tracking.delete permission (role in the current company), a tracking the user can see, and not completed. */
     public function destroy(string $uuid)
     {
         abort_unless($this->context->can('tracking.delete'), 403);

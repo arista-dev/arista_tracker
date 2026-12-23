@@ -36,7 +36,7 @@
                                 <i class="ti ti-pencil me-1"></i>Edit
                             </button>
                         @endif
-                        @if ($canDelete)
+                        @if ($canDelete && $tracking->canBeDeleted())
                             <form method="post" action="{{ route('tracking.destroy', $tracking->uuid) }}"
                                 onsubmit="return confirm('Hapus tracking {{ $tracking->trc_number }}?')">
                                 @csrf

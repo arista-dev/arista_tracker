@@ -733,8 +733,21 @@ class Tracking extends Model
     }
 
     /** Soft delete, remembering who did it. */
+    /** A completed tracking is a closed record: it can't be deleted. */
+    public function canBeDeleted(): bool
+    {
+        return ! $this->isFinished();
+    }
+
+    /** Soft delete; refused for a completed tracking (the controller checks the tracking.delete permission). */
     public function deleteBy(int $userId): void
     {
+        if (! $this->canBeDeleted()) {
+            throw ValidationException::withMessages([
+                'tracking' => "Tracking {$this->trc_number} sudah Completed dan tidak bisa dihapus.",
+            ]);
+        }
+
         $this->forceFill(['updated_by' => $userId])->save();
         $this->delete();
     }

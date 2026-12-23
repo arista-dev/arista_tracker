@@ -88,7 +88,7 @@
                                 <div class="btn-list flex-nowrap">
                                     <a href="{{ route('tracking.show', $t->uuid) }}" class="btn btn-sm btn-primary"
                                         title="Detail"><i class="ti ti-eye"></i></a>
-                                    @if ($canDelete)
+                                    @if ($canDelete && $t->canBeDeleted())
                                         <form method="post" action="{{ route('tracking.destroy', $t->uuid) }}"
                                             onsubmit="return confirm('Hapus tracking {{ $t->trc_number }}?')">
                                             @csrf
